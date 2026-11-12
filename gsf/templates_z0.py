@@ -1266,6 +1266,10 @@ def make_templates_z0_bpass(MB, lammin=100, lammax=160000, Zforce=None, Zsun=0.0
 
                                 flux_nebular_only, emline_luminosity = get_nebular_spectrum_cloudy(file_sed_emi, wave, flux, norm=True)
 
+                                file_cloudy_tmp = f'{MB.DIR_TMP}/nebular_flux_Z{zz}_age{ss}_logU{nlogU}.txt'
+                                _fw = open(file_cloudy_tmp, 'w')
+                                _fw.write('# lib_str bin_str imf_cloudy age_cloudy_str logz_cloudy logz logage logu amp beta')
+
                                 # for A in np.arange(0,1,0.1):
                                 for A in np.arange(0,10,1):
                                     flux_nebular_only_test = flux_nebular_only * A
@@ -1275,8 +1279,21 @@ def make_templates_z0_bpass(MB, lammin=100, lammax=160000, Zforce=None, Zsun=0.0
                                                                 # lines=self.lines_dict, 
                                                                 # results=results_line, 
                                                                 fl_noline=None, verbose=False)#ytmp_nl[kk,:]*scale)
-                                    label = 'EWLya %.1e EWHe2 %.1e EWHb %.1e EWHa %.1e'%(results_line['H1_1215.67']['ew0'][0],results_line['He2_1640.41']['ew0'][0],results_line['H1_4861.32']['ew0'][0],results_line['H1_6562.80']['ew0'][0])
+                                    label = 'EWLya %.1e EWHe2 %.1e EWHe2opt %.1e EWHb %.1e EWHa %.1e'%(results_line['H1_1215.67']['ew0'][0],results_line['He2_1640.41']['ew0'][0],results_line['He2_4685.68']['ew0'][0],results_line['H1_4861.32']['ew0'][0],results_line['H1_6562.80']['ew0'][0])
                                     print(round(A,2), Z[zz], np.log10(age[ss]), logUtmp, _beta, label)
+
+                                    if A == 0:
+                                        for _key in results_line.keys():
+                                            _fw.write(' flux_%s cont_%s ew_%s'%(_key,_key,_key))
+                                        _fw.write('\n')
+                                    _fw.write('%s %s %s %s %s %.6e %.6e %.6e %.6e %.6e'%(lib_str, bin_str, imf_cloudy, age_cloudy_str, logz_cloudy, Z[zz], np.log10(age[ss]), logUtmp, A, _beta))
+                                    for _key in results_line.keys():
+                                        _fw.write(' %.6e %.6e %.6e'%(results_line[_key]['flux'][0], results_line[_key]['continuum'][0], results_line[_key]['ew0'][0]))
+                                    _fw.write('\n')
+                                _fw.close()
+                                _fd = ascii.read(file_cloudy_tmp)
+                                tree_spec.update({f'cloudy_nebular_flux_Z{zz}_age{ss}_logU{nlogU}': _fd})
+                                os.system('rm %s'%(file_cloudy_tmp))
 
                                 tree_spec.update({'fspec_nebular_Z%d'%zz+'_logU%d'%nlogU: flux_nebular_only}) # in Lsun/AA
                                 tree_spec.update({'emline_wavelengths_Z%d'%zz+'_logU%d'%nlogU: wave})
@@ -1321,6 +1338,40 @@ def make_templates_z0_bpass(MB, lammin=100, lammax=160000, Zforce=None, Zsun=0.0
                                 flux_nebular_only = flux_nebular/Lunit_emi-flux
                                 con_neg = flux_nebular_only<0
                                 flux_nebular_only[con_neg] = 0
+
+                                # TM added;
+                                lib_str = 'bpass'
+                                imf_cloudy = imf_str
+                                age_cloudy_str = age_emi[iis]/1e9
+                                logz_cloudy = z_str
+                                file_cloudy_tmp = f'{MB.DIR_TMP}/nebular_flux_Z{zz}_age{ss}_logU{nlogU}.txt'
+                                _fw = open(file_cloudy_tmp, 'w')
+                                _fw.write('# lib_str bin_str imf_cloudy age_cloudy_str logz_cloudy logz logage logu amp beta')
+
+                                # for A in np.arange(0,1,0.1):
+                                for A in np.arange(0,10,1):
+                                    flux_nebular_only_test = flux_nebular_only * A
+                                    flux_sum = flux + flux_nebular_only_test
+                                    _beta = get_uvbeta(wave, flux_sum, 0, lam_blue=1650, lam_red=2300)
+                                    results_line = get_line_flux(wave, flux_sum, 0, 
+                                                                # lines=self.lines_dict, 
+                                                                # results=results_line, 
+                                                                fl_noline=None, verbose=False)#ytmp_nl[kk,:]*scale)
+                                    label = 'EWLya %.1e EWHe2 %.1e EWHe2opt %.1e EWHb %.1e EWHa %.1e'%(results_line['H1_1215.67']['ew0'][0],results_line['He2_1640.41']['ew0'][0],results_line['He2_4685.68']['ew0'][0],results_line['H1_4861.32']['ew0'][0],results_line['H1_6562.80']['ew0'][0])
+                                    # print(round(A,2), Z[zz], np.log10(age[ss]), logUtmp, _beta, label)
+
+                                    if A == 0:
+                                        for _key in results_line.keys():
+                                            _fw.write(' flux_%s cont_%s ew_%s'%(_key,_key,_key))
+                                        _fw.write('\n')
+                                    _fw.write('%s %s %s %s %s %.6e %.6e %.6e %.6e %.6e'%(lib_str, bin_str, imf_cloudy, age_cloudy_str, logz_cloudy, Z[zz], np.log10(age[ss]), logUtmp, A, _beta))
+                                    for _key in results_line.keys():
+                                        _fw.write(' %.6e %.6e %.6e'%(results_line[_key]['flux'][0], results_line[_key]['continuum'][0], results_line[_key]['ew0'][0]))
+                                    _fw.write('\n')
+                                _fw.close()
+                                _fd = ascii.read(file_cloudy_tmp)
+                                tree_spec.update({f'cloudy_nebular_flux_Z{zz}_age{ss}_logU{nlogU}': _fd})
+                                os.system('rm %s'%(file_cloudy_tmp))
 
                                 # ASDF
                                 # tree_spec.update({'efspec_'+str(zz)+'_'+str(ss)+'_'+str(pp): eflux})
@@ -1717,6 +1768,9 @@ def make_templates_z0_general(MB, lammin=100, lammax=160000, Zforce=None, Zsun=0
                             flux_nebular_only, emline_luminosity = get_nebular_spectrum_cloudy(file_sed_emi, wave, flux, norm=True)
 
                             # for A in np.arange(0,1,0.1):
+                            file_cloudy_tmp = f'{MB.DIR_TMP}/nebular_flux_Z{zz}_age{ss}_logU{nlogU}.txt'
+                            _fw = open(file_cloudy_tmp, 'w')
+                            _fw.write('# lib_str bin_str imf_cloudy age_cloudy_str logz_cloudy logz logage logu amp beta')
                             for A in np.arange(0,10,1):
                                 flux_nebular_only_test = flux_nebular_only * A
                                 flux_sum = flux + flux_nebular_only_test
@@ -1725,8 +1779,20 @@ def make_templates_z0_general(MB, lammin=100, lammax=160000, Zforce=None, Zsun=0
                                                             # lines=self.lines_dict, 
                                                             # results=results_line, 
                                                             fl_noline=None, verbose=False)#ytmp_nl[kk,:]*scale)
-                                label = 'EWLya %.1e EWHe2 %.1e EWHb %.1e EWHa %.1e'%(results_line['H1_1215.67']['ew0'][0],results_line['He2_1640.41']['ew0'][0],results_line['H1_4861.32']['ew0'][0],results_line['H1_6562.80']['ew0'][0])
+                                label = 'EWLya %.1e EWHe2 %.1e EWHe2opt %.1e EWHb %.1e EWHa %.1e'%(results_line['H1_1215.67']['ew0'][0],results_line['He2_1640.41']['ew0'][0],results_line['He2_4685.68']['ew0'][0],results_line['H1_4861.32']['ew0'][0],results_line['H1_6562.80']['ew0'][0])
                                 print(round(A,2), Z[zz], np.log10(age[ss]), logUtmp, _beta, label)
+                                if A == 0:
+                                    for _key in results_line.keys():
+                                        _fw.write(' flux_%s cont_%s ew_%s'%(_key,_key,_key))
+                                    _fw.write('\n')
+                                _fw.write('%s %s %s %s %s %.6e %.6e %.6e %.6e %.6e'%(lib_str, bin_str, imf_cloudy, age_cloudy_str, logz_cloudy, Z[zz], np.log10(age[ss]), logUtmp, A, _beta))
+                                for _key in results_line.keys():
+                                    _fw.write(' %.6e %.6e %.6e'%(results_line[_key]['flux'][0], results_line[_key]['continuum'][0], results_line[_key]['ew0'][0]))
+                                _fw.write('\n')
+                            _fw.close()
+                            _fd = ascii.read(file_cloudy_tmp)
+                            tree_spec.update({f'cloudy_nebular_flux_Z{zz}_age{ss}_logU{nlogU}': _fd})
+                            os.system('rm %s'%(file_cloudy_tmp))
 
                             tree_spec.update({'fspec_nebular_Z%d'%zz+'_logU%d'%nlogU: flux_nebular_only}) # in Lsun/AA
                             tree_spec.update({'emline_wavelengths_Z%d'%zz+'_logU%d'%nlogU: wave})
