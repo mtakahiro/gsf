@@ -22,7 +22,11 @@ def test_basic_Z2NZ():
 def test_basic_tau_Z2NZ():
     mb = MockMB()
     bt = Basic_tau(mb)
-    nz, nt, na = bt.Z2NZ(0.01, 0.5, 5.0)
+    # `age` is in log(Gyr), the unit of the AGE fitting parameters,
+    # while MB.ageparam is the linear grid.
+    nz, nt, na = bt.Z2NZ(0.01, 0.5, np.log10(5.0))
     assert nz == 1
     assert nt == 1
     assert na == 1
+    assert bt.Z2NZ(0.01, 0.5, np.log10(9.0))[2] == 2
+
