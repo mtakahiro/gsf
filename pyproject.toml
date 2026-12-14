@@ -15,25 +15,30 @@ authors = [
     {name = "Morishita Takahiro", email = "morishita@astr.tohoku.ac.jp"},
 ]
 dependencies = [
-#    'asdf',
-#    'astropy',
-#    'colorama',
-#    'corner',
-#    'dust_extinction',
-#    'emcee',
-#    'fsps>=0.4.7',
-#    'lmfit',
-#    'multiprocess',
-#    'numpy>=1.21',
-#    'pandas',
-#    'pytest',
-#    'scipy>=1.5.1',
-#    'specutils',
-#    'sphinx_automodapi',
-#    'zeus-mcmc'
+    'asdf',
+    'astropy',
+    'colorama',
+    'corner',
+    'dust_extinction',
+    'emcee',
+    'fsps>=0.4.7',
+    'lmfit',
+    'matplotlib',
+    'multiprocess',
+    'numpy>=1.21',
+    'pandas',
+    'pyyaml',
+    'scipy>=1.5.1',
+    'specutils',
+    'zeus-mcmc'
 ]
 
 dynamic=["version","readme"]
+
+[project.optional-dependencies]
+nested = ['dynesty']
+test = ['pytest']
+docs = ['sphinx', 'sphinx_automodapi']
 
 [tool.setuptools.dynamic]
 readme = {file = ["README.rst"]}
