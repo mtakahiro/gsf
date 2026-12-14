@@ -27,6 +27,15 @@ class inoue_igm(object):
 		self._adla2 = adla2[:, np.newaxis]
 		self._tau = None
 		self._zin = 99
+		self._lam_obs = None
+		# Longest wavelength (rest-frame) where the IGM has any opacity in this model;
+		self._lam_max = max(float(np.max(self._lam)), 911.8)
+		# Pre-computed coefficients for _get_tau;
+		self._laf1 = self._alf1 / self._lam**1.2
+		self._laf2 = self._alf2 / self._lam**3.7
+		self._laf3 = self._alf3 / self._lam**5.5
+		self._dla1 = self._adla1 / self._lam**2
+		self._dla2 = self._adla2 / self._lam**3
 
 	def tau_laf(self, redshift, lam_obs,
 				z1_laf = 1.2,
@@ -234,11 +243,32 @@ class inoue_igm(object):
 	# def dijkstra_igm_abs(xtmp, ytmp, zin, cosmo=None, xLL=1215.67, ckms=3e5, 
 		R_b1=1.0, delta_v_0=600, alpha_x=1.0, x_HI=None, verbose=False,
 		zend=5, zstart=8, log_xHI=False):
-		''''''
-		# @@@ TBD; need to be careful
-		if self._tau is None or np.abs(zin-self._zin) > (1+zin)*0.03 or len(self._tau) != len(xtmp):
+		'''Apply IGM attenuation of Inoue et al. (2014).
+
+		Parameters
+		----------
+		xtmp : float array
+			Rest-frame wavelength, in AA.
+		ytmp : float array
+			Flux.
+		zin : float
+			Source redshift.
+
+		Notes
+		-----
+		The optical depth is cached and reused only when it is requested again
+		for the same redshift and the same observed wavelength grid. (Previously
+		it was reused whenever the redshift changed by less than 3 per cent, so the
+		Lyman break did not follow `zmc` during sampling.) The optical depth is
+		evaluated only blueward of Lyman alpha, where it is non-zero.
+		'''
+		xtmp = np.asarray(xtmp)
+		lam_obs = xtmp*(1+zin)
+		if self._tau is None or zin != self._zin or self._lam_obs is None \
+			or len(self._lam_obs) != len(lam_obs) or not np.array_equal(self._lam_obs, lam_obs):
 			self._zin = zin
-			self._tau = self.calculate_general_tau(self._zin, xtmp*(1+self._zin))
+			self._lam_obs = lam_obs.copy()
+			self._tau = self._get_tau(zin, lam_obs)
 		transmission = np.exp(-self._tau)
 
 		# Handle NaNs and values greater than 1
@@ -250,6 +280,68 @@ class inoue_igm(object):
 
 		ytmp_abs = ytmp * transmission
 		return ytmp_abs, None
+
+	@staticmethod
+	def _tau_lc_below_ll(redshift, lo, z1_laf=1.2, z2_laf=4.7, z1_dla=2.0, lam_l=911.8):
+		'''tau_lc_laf + tau_lc_dla for wavelengths that are all below the
+		(observed) Lyman limit, i.e. where `cond0` of those functions is True.
+		Same expressions, fewer temporary arrays.
+		'''
+		x = lo / lam_l
+		zp = 1.0 + redshift
+		# LAF;
+		if redshift < z1_laf:
+			laf = 0.3248 * (x ** 1.2 - zp ** -0.9 * x ** 2.1)
+		elif redshift < z2_laf:
+			cond1 = lo >= lam_l * (1 + z1_laf)
+			laf = np.where(cond1,
+				2.545e-2 * (zp ** 1.6 * x ** 2.1 - x ** 3.7),
+				2.545e-2 * zp ** 1.6 * x ** 2.1 + 0.3248 * x ** 1.2 - 0.2496 * x ** 2.1)
+		else:
+			cond1 = lo > lam_l * (1.0 + z2_laf)
+			cond2 = (lo >= lam_l * (1.0 + z1_laf)) & (lo < lam_l * (1.0 + z2_laf))
+			cond3 = lo < lam_l * (1.0 + z1_laf)
+			laf = np.where(cond1, 5.221e-4 * (zp ** 3.4 * x ** 2.1 - x ** 5.5),
+				np.where(cond2, 5.221e-4 * zp ** 3.4 * x ** 2.1 + 0.2182 * x ** 2.1 - 2.545e-2 * x ** 3.7,
+				np.where(cond3, 5.221e-4 * zp ** 3.4 * x ** 2.1 + 0.3248 * x ** 1.2 - 3.140e-2 * x ** 2.1, 0.0)))
+		# DLA;
+		if redshift < z1_dla:
+			dla = 0.2113 * zp ** 2 - 0.07661 * zp ** 2.3 * x ** (-0.3) - 0.1347 * x ** 2
+		else:
+			cond1 = lo >= lam_l * (1.0 + z1_dla)
+			dla = np.where(cond1,
+				0.04696 * zp ** 3 - 0.01779 * zp ** 3.3 * x ** (-0.3) - 0.02916 * x ** 3,
+				0.6340 + 0.04696 * zp ** 3 - 0.01779 * zp ** 3.3 * x ** (-0.3) - 0.1347 * x ** 2 - 0.2905 * x ** (-0.3))
+		return laf + dla
+
+	def _get_tau(self, redshift, lam_obs, z1_laf=1.2, z2_laf=4.7, z1_dla=2.0, lam_l=911.8):
+		'''Total optical depth, as in `calculate_general_tau`, but evaluated only
+		where it is non-zero (blueward of the longest line in the model) and with
+		the Lyman-series terms (LAF+DLA) vectorized in a single pass.
+		'''
+		tau = np.zeros(len(lam_obs), dtype=float)
+		sel = lam_obs < self._lam_max * (1 + redshift)
+		if not np.any(sel):
+			return tau
+		lo = lam_obs[sel]
+		lam = self._lam
+
+		# Lyman series; LAF + DLA (see tau_laf and tau_dla);
+		in_z = lo < lam * (1 + redshift)
+		lo12, lo37, lo55 = lo**1.2, lo**3.7, lo**5.5
+		laf = np.where(lo < lam * (1 + z1_laf), self._laf1 * lo12,
+			np.where(lo < lam * (1 + z2_laf), self._laf2 * lo37, self._laf3 * lo55))
+		dla = np.where(lo < lam * (1.0 + z1_dla), self._dla1 * lo**2, self._dla2 * lo**3)
+		tau_ls = np.where(in_z, laf + dla, 0).sum(axis=0)
+
+		# Lyman continuum; non-zero only below the Lyman limit;
+		tau_lc = np.zeros(len(lo), dtype=float)
+		sel_lc = lo < lam_l * (1.0 + redshift)
+		if np.any(sel_lc):
+			tau_lc[sel_lc] = self._tau_lc_below_ll(redshift, lo[sel_lc], z1_laf=z1_laf, z2_laf=z2_laf, z1_dla=z1_dla, lam_l=lam_l)
+
+		tau[sel] = self._scale_tau * (tau_lc + tau_ls)
+		return tau
 
 
 def get_XI(z, zend=5, zstart=8):
@@ -274,7 +366,7 @@ def get_dtdz(z, zs, dtdzs):
 
 
 def masongronke_igm_abs(xtmp, ytmp, zin, cosmo=None, xLL=1216., c=3e18, ckms=3e5, zobs=0, xLLL=1400, x_HI=None,
-						zend=5, zstart=8):
+						zend=5, zstart=8, verbose=False):
 	'''
 	Purpose
 	-------
@@ -327,7 +419,8 @@ def masongronke_igm_abs(xtmp, ytmp, zin, cosmo=None, xLL=1216., c=3e18, ckms=3e5
 
 			# tau[ii] = integrate.quad(lambda z: ckms * get_dtdz(z, zs, dtdzs) * x_HI * sigma_0 * phi_x, zobs, zin)[0] *  get_column(zin, cosmo)
 			tau[ii] = integrate.quad(lambda z: ckms * get_dtdz(z, zs, dtdzs) * x_HI * (1.88e-7 * (1+z)**3) * sigma_0 * phi_x, zobs, zin)[0]
-			print(tau[ii], xtmp_obs[ii])
+			if verbose:
+				print(tau[ii], xtmp_obs[ii])
 		else:
 			tau[ii] = 1e-9
 
@@ -391,7 +484,8 @@ def dijkstra_igm_abs(xtmp, ytmp, zin, cosmo=None, xLL=1215.67, ckms=3e5,
 	delta_v = ckms * delta_lam_fine / (xLL * (1.+zin))
 	delta_v_b1 = delta_v # 
 	if R_b1>0:
-		print(R_b1, cosmo.H(zin).value * R_b1 / (1.+zin))
+		if verbose:
+			print(R_b1, cosmo.H(zin).value * R_b1 / (1.+zin))
 		delta_v_b1 += cosmo.H(zin).value * R_b1 / (1.+zin) # km / (Mpc s) * Mpc
 
 	tau_fine = 2.3 * x_D * (np.abs(delta_v_b1)/delta_v_0)**(-1) * ((1+zin)/10)**(3/2) # Eq.(30)

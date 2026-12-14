@@ -10,9 +10,9 @@ build-backend="setuptools.build_meta"
 
 [project]
 name="gsf"
-requires-python=">=3.11"
+requires-python=">=3.13"
 authors = [
-    {name = "Morishita Takahiro", email = "takahiro@ipac.caltech.edu"},
+    {name = "Morishita Takahiro", email = "morishita@astr.tohoku.ac.jp"},
 ]
 dependencies = [
     'asdf',
@@ -23,17 +23,22 @@ dependencies = [
     'emcee',
     'fsps>=0.4.7',
     'lmfit',
+    'matplotlib',
     'multiprocess',
     'numpy>=1.21',
     'pandas',
-    'pytest',
+    'pyyaml',
     'scipy>=1.5.1',
     'specutils',
-    'sphinx_automodapi',
     'zeus-mcmc'
 ]
 
 dynamic=["version","readme"]
+
+[project.optional-dependencies]
+nested = ['dynesty']
+test = ['pytest']
+docs = ['sphinx', 'sphinx_automodapi']
 
 [tool.setuptools.dynamic]
 readme = {file = ["README.rst"]}

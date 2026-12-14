@@ -27,7 +27,7 @@ import asdf
 import pathlib
 
 # import from custom codes
-from .function import check_line_man, check_line_cz_man, calc_Dn4, savecpkl, get_leastsq, print_err, str2bool
+from .function import check_line_man, check_line_cz_man, calc_Dn4, savecpkl, get_leastsq, print_err, str2bool, interp_nearest
 from .zfit import check_redshift,get_chi2
 from .write_param import get_param
 # from .function_class import Func
@@ -38,10 +38,13 @@ from .function_igm import get_XI
 from .Logger.GsfBase import GsfBase
 try:
     GSF = os.environ['GSF']
-except ValueError:
-    print("!! make sure you have set GSF to the path of your GSF repository;\n\
+except KeyError:
+    # Fall back to the directory that contains the package (i.e. the repository root),
+    # where `config/` lives for a source checkout.
+    GSF = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    print("!! GSF is not set. Using %s. Make sure you have set GSF to the path of your GSF repository;\n\
           `export GSF=/your/Github/gsf-directory/`\
-          where you can see the `config/` directory.")
+          where you can see the `config/` directory."%GSF)
 
 ############################
 py_v = (sys.version_info[0])
@@ -57,6 +60,23 @@ if py_v > 2:
 LN = ['Mg2', 'Ne5', 'O2', 'Htheta', 'Heta', 'Ne3', 'Hdelta', 'Hgamma', 'Hbeta', 'O3L', 'O3H', 'Mgb', 'Halpha', 'S2L', 'S2H']
 LW = [2800, 3347, 3727, 3799, 3836, 3869, 4102, 4341, 4861, 4960, 5008, 5175, 6563, 6717, 6731]
 fLW = np.zeros(len(LW), dtype='int')
+
+
+# Log-probability and its arguments for worker processes (see Mainbody._get_pool).
+# Worker processes are forked after this is set, so the (large) Mainbody object
+# is inherited rather than pickled for every likelihood call.
+_LNPROB_GLOBAL = None
+
+
+def _lnprob_global(theta):
+    fn, args, kwargs = _LNPROB_GLOBAL
+    return fn(theta, *args, **kwargs)
+
+
+class _SamplerResult:
+    '''Minimal container that mimics the parts of an lmfit result used downstream.'''
+    def __init__(self, params):
+        self.params = params.copy()
 
 
 class Mainbody(GsfBase):
@@ -246,7 +266,7 @@ class Mainbody(GsfBase):
         try:
             self.config_path = self.inputs['CONFIG']
         except:
-            self.config_path = os.path.expandvars('$GSF/config/')
+            self.config_path = os.path.join(GSF, 'config/')
             self.logger.info('CONFIG is set to %s'%self.config_path)
 
         # Magzp;
@@ -277,20 +297,31 @@ class Mainbody(GsfBase):
             self.CAT_BB = None
             self.fd_cat = None
 
+        # Row of this target in the BB catalog, if any;
+        iix_cat = None
+        if self.fd_cat is not None and 'id' in self.fd_cat.colnames:
+            ids_cat = np.asarray(self.fd_cat['id']).astype('str')
+            iix = np.where(ids_cat == self.ID)[0]
+            if len(iix) > 0:
+                iix_cat = iix[0]
+
+        if 'ZMC' not in inputs and 'ZGAL' in inputs:
+            # Backward compatibility; `ZGAL` was renamed to `ZMC`.
+            self.logger.warning('`ZGAL` is deprecated; use `ZMC` instead.')
+            inputs['ZMC'] = inputs['ZGAL']
+
         if zman != None:
             self.zgal = zman
             self.zmcmin = zman_min
             self.zmcmax = zman_max
         else:
-            try:
+            if 'ZMC' in inputs:
                 self.zgal = float(inputs['ZMC'])
-            except:
-                ids_cat = self.fd_cat['id'].astype('str')
-                iix = np.where(ids_cat.value == self.ID)
-                if len(iix[0]) == 0:
-                    msg = 'id `%s` cannot be found in the catalog, `%s`'%(self.ID,self.CAT_BB)
+            else:
+                if iix_cat is None or 'redshift' not in self.fd_cat.colnames:
+                    msg = 'Redshift of id `%s` cannot be found; provide `ZMC` in the input file or a `redshift` column in the catalog, `%s`'%(self.ID,self.CAT_BB)
                     print_err(msg, exit=True)
-                self.zgal = float(self.fd_cat['redshift'][iix])
+                self.zgal = float(self.fd_cat['redshift'][iix_cat])
 
             if self.zgal < 0:
                 msg = '%s has negative redshift, %.2f'%(self.ID, self.zgal)
@@ -302,8 +333,8 @@ class Mainbody(GsfBase):
                 self.zmcmax = float(inputs['ZMCMAX'])
             except:
                 try:
-                    self.zmcmin = self.zgal - float(self.fd_cat['ez_l'][iix])
-                    self.zmcmax = self.zgal + float(self.fd_cat['ez_u'][iix])
+                    self.zmcmin = self.zgal - float(self.fd_cat['ez_l'][iix_cat])
+                    self.zmcmax = self.zgal + float(self.fd_cat['ez_u'][iix_cat])
                 except:
                     self.logger.warning('ZMCMIN and ZMCMAX cannot be found. z range is set to z=%.2f pm 1.0'%(self.zgal))
                     self.zmcmin = self.zgal-1#None
@@ -319,6 +350,12 @@ class Mainbody(GsfBase):
         # Minimization;
         self.fneld = self.inputs['FNELD']
 
+        # Number of processes for sampling;
+        try:
+            self.ncpu = int(inputs['NCPU'])
+        except:
+            self.ncpu = 0
+
         # Mdyn;
         try:
             #self.Mdyn = float(inputs['MDYN'])
@@ -332,8 +369,8 @@ class Mainbody(GsfBase):
         if self.f_Mdyn:
             iix = np.where(self.fd_cat['id'] == int(self.ID))
             try:
-                self.logMdyn = float(self.fd_cat['logMdyn'][iix])
-                self.elogMdyn = float(self.fd_cat['elogMdyn'][iix])
+                self.logMdyn = float(self.fd_cat['logMdyn'][iix[0][0]])
+                self.elogMdyn = float(self.fd_cat['elogMdyn'][iix[0][0]])
                 self.f_Mdyn = True
             except:
                 self.f_Mdyn = False
@@ -516,12 +553,13 @@ class Mainbody(GsfBase):
                         self.AGNTAUMAX = float(inputs['AGNTAUMAX'])
                     except:
                         self.AGNTAUMAX = 15
-                    try:
+                    if 'DELAGNTAU' in inputs:
                         self.DELAGNTAU = float(inputs['DELAGNTAU'])
-                        if self.DELAGNTAU<1 and not self.agn_powerlaw:
+                        # `agn_powerlaw` is set in make_templates (default True); the check applies to FSPS AGN only.
+                        if self.DELAGNTAU<1 and not getattr(self, 'agn_powerlaw', True):
                             print_err('`DELAGNTAU` cannot have value smaller than 1. Exiting.')
                             sys.exit()
-                    except:
+                    else:
                         self.DELAGNTAU = 1.0
                     self.AGNTAUs = np.arange(self.AGNTAUMIN, self.AGNTAUMAX, self.DELAGNTAU)
                     self.nAGNTAU = len(self.AGNTAUs)
@@ -1140,6 +1178,10 @@ class Mainbody(GsfBase):
             wht = nrd_yyd_sort[:,4]
             wht2= nrd_yyd_sort[:,5]
 
+        # Plain ndarrays; astropy Columns are much slower in the likelihood loop.
+        NR, x, fy, ey = np.asarray(NR), np.asarray(x), np.asarray(fy, dtype=float), np.asarray(ey, dtype=float)
+        NRbb, xx_bb, ex_bb, fy_bb, ey_bb = np.asarray(NRbb), np.asarray(xx_bb), np.asarray(ex_bb), np.asarray(fy_bb), np.asarray(ey_bb)
+        wht, wht2 = np.asarray(wht, dtype=float), np.asarray(wht2, dtype=float)
         sn = fy/ey
 
         dict = {}
@@ -1453,7 +1495,7 @@ class Mainbody(GsfBase):
         ax1.plot(xx, xx*0, lw=0.5, ls='--', color='gray')
 
         ax1.set_xlim(xmin,xmax)
-        ax1.set_xlabel('Wavelength ($\mathrm{\AA}$)')
+        ax1.set_xlabel('Wavelength ($\\mathrm{\\AA}$)')
         ax1.set_ylabel('$F_\\nu$ (arb.)')
         ax1.legend(loc=0)
 
@@ -1601,9 +1643,13 @@ class Mainbody(GsfBase):
 
         # Redshift
         if self.fzmc == 1:
-            if zmin == None:
+            if zmin is not None:
+                self.zmcmin = zmin
+            if zmax is not None:
+                self.zmcmax = zmax
+            if self.zmcmin is None:
                 self.zmcmin = 0
-            if zmax == None:
+            if self.zmcmax is None:
                 self.zmcmax = 15
             fit_params.add('zmc', value=self.zgal, min=self.zmcmin, max=self.zmcmax)
             print('Redshift is set as a free parameter (z in [%.2f:%.2f])'%(self.zmcmin, self.zmcmax))
@@ -1946,10 +1992,29 @@ class Mainbody(GsfBase):
         return pos
 
 
+    def _get_pool(self, ncpu, fn, args, kwargs):
+        '''
+        Returns (pool, log_prob_fn, args, kwargs) for the sampler.
+        A process pool is used only when ncpu>1 and the `fork` start method is available;
+        otherwise sampling is serial.
+        '''
+        if ncpu is None or ncpu <= 1:
+            return None, fn, args, kwargs
+        import multiprocessing as mp
+        if 'fork' not in mp.get_all_start_methods():
+            self.logger.warning('NCPU=%d requested, but the `fork` start method is not available. Running serially.'%ncpu)
+            return None, fn, args, kwargs
+        global _LNPROB_GLOBAL
+        _LNPROB_GLOBAL = (fn, tuple(args), dict(kwargs))
+        pool = mp.get_context('fork').Pool(ncpu)
+        self.logger.info('Sampling with %d processes.'%ncpu)
+        return pool, _lnprob_global, (), {}
+
+
     def main(self, cornerplot:bool=True, specplot=1, sigz=1.0, ezmin=0.01, ferr=0,
             f_move:bool=False, verbose:bool=False, skip_fitz:bool=True, out=None, f_plot_accept:bool=True,
             f_shuffle:bool=True, amp_shuffle=1e-2, check_converge:bool=True, Zini=None, f_plot_chain:bool=True,
-            f_chind:bool=True, ncpu:int=0, f_prior_sfh:bool=False, norder_sfh_prior:int=3, include_photometry=True
+            f_chind:bool=True, ncpu:int=None, f_prior_sfh:bool=False, norder_sfh_prior:int=3, include_photometry=True
             ):
         '''
         Main module of this script.
@@ -1978,6 +2043,10 @@ class Mainbody(GsfBase):
 
         # Prepare library, data, etc.
         self.prepare_class()
+
+        # Number of processes for sampling;
+        if ncpu is None:
+            ncpu = self.ncpu
 
         # Check Main Body;
         self.check_mainbody()
@@ -2088,6 +2157,10 @@ class Mainbody(GsfBase):
 
             # MCMC;
             if self.f_mcmc or self.f_zeus:
+                if self.nwalk < 2 * self.ndim:
+                    nwalk_new = 2 * self.ndim + 2
+                    self.logger.warning('NWALK (%d) must be at least twice the number of free parameters (%d). Using NWALK=%d.'%(self.nwalk, self.ndim, nwalk_new))
+                    self.nwalk = nwalk_new
                 nburn = int(self.nmc/2)
                 if f_shuffle and not self.f_zeus:
                     # ZEUS may fail to run with f_shuffle.
@@ -2109,6 +2182,8 @@ class Mainbody(GsfBase):
                 #
                 kwargs_emcs = {'f_val':True, 'out':out, 'lnpreject':-np.inf, 'f_chind':f_chind, 
                     'f_prior_sfh':f_prior_sfh, 'norder_sfh_prior':norder_sfh_prior, 'SNlim':self.SNlim, 'NRbb_lim':self.NRbb_lim}
+                args_emcs = (out.params, self.dict['fy'], self.dict['ey'], self.dict['wht2'], self.dict['NR'], self.f_dust)
+                pool, lnprob_fn, args_fn, kwargs_fn = self._get_pool(ncpu, class_post.lnprob_emcee, args_emcs, kwargs_emcs)
 
                 if self.f_zeus:
                     self.logger.info('sampling with ZEUS')
@@ -2116,10 +2191,10 @@ class Mainbody(GsfBase):
 
                     # Burn phase;
                     moves = zeus.moves.DifferentialMove() #GlobalMove()
-                    sampler = zeus.EnsembleSampler(self.nwalk, self.ndim, class_post.lnprob_emcee, \
-                        args=[out.params, self.dict['fy'], self.dict['ey'], self.dict['wht2'], self.dict['NR'], self.f_dust], \
+                    sampler = zeus.EnsembleSampler(self.nwalk, self.ndim, lnprob_fn, \
+                        args=list(args_fn), \
                         moves=moves, maxiter=1e6,\
-                        kwargs=kwargs_emcs,\
+                        kwargs=kwargs_fn, pool=pool,\
                         )
                     # Run MCMC
                     nburn = int(self.nmc/10)
@@ -2136,19 +2211,19 @@ class Mainbody(GsfBase):
 
                     # Switch sampler;
                     moves = zeus.moves.GlobalMove()
-                    sampler = zeus.EnsembleSampler(self.nwalk, self.ndim, class_post.lnprob_emcee, \
-                        args=[out.params, self.dict['fy'], self.dict['ey'], self.dict['wht2'], self.dict['NR'], self.f_dust], \
+                    sampler = zeus.EnsembleSampler(self.nwalk, self.ndim, lnprob_fn, \
+                        args=list(args_fn), \
                         moves=moves, maxiter=1e4,\
-                        kwargs=kwargs_emcs,\
+                        kwargs=kwargs_fn, pool=pool,\
                         )
 
                 else:
                     self.logger.info('sampling with EMCEE')
                     moves=[(emcee.moves.DEMove(), 0.8), (emcee.moves.DESnookerMove(), 0.2),]
-                    sampler = emcee.EnsembleSampler(self.nwalk, self.ndim, class_post.lnprob_emcee, \
-                        args=(out.params, self.dict['fy'], self.dict['ey'], self.dict['wht2'], self.dict['NR'], self.f_dust),\
+                    sampler = emcee.EnsembleSampler(self.nwalk, self.ndim, lnprob_fn, \
+                        args=args_fn,\
                         moves=moves,\
-                        kwargs=kwargs_emcs,\
+                        kwargs=kwargs_fn, pool=pool,\
                         )
 
                 if check_converge:
@@ -2177,13 +2252,17 @@ class Mainbody(GsfBase):
                         converged &= np.all(np.abs(old_tau - tau) / tau < nconverge)
                         if converged:
                             self.logger.info('Converged at %d/%d\n'%(index*nevery,self.nmc))
-                            nburn = int(index*nevery / 50) # Burn 50%
+                            nburn = int(index*nevery / 2) # Burn 50%
                             self.nmc = index*nevery
                             break
                         old_tau = tau
                 else:
                     sampler.run_mcmc(pos, self.nmc, progress=True)
-                
+
+                if pool is not None:
+                    pool.close()
+                    pool.join()
+
                 flat_samples = sampler.get_chain(discard=nburn, thin=10, flat=True)
 
                 # Plot for chain.
@@ -2213,18 +2292,8 @@ class Mainbody(GsfBase):
                     # For memory optimization;
                     del samples, axes
 
-                # Similar for nested;
-                # Dummy just to get structures;
-                print('\nRunning dummy sampler. Disregard message from here;\n')
-                mini = Minimizer(class_post.lnprob_emcee, out.params, 
-                fcn_args=[out.params, self.dict['fy'], self.dict['ey'], self.dict['wht2'], self.dict['NR'], self.f_dust], 
-                f_disp=False, nan_policy='omit',
-                moves=moves,\
-                kwargs={'f_val': True, 'NRbb_lim':self.NRbb_lim},\
-                )
-                res = mini.emcee(burn=0, steps=10, thin=1, nwalkers=self.nwalk, 
-                params=out.params, is_weighted=True, ntemps=self.ntemp, workers=ncpu, float_behavior='posterior', progress=False)
-                print('\nto here.\n')
+                # Result structure;
+                res = _SamplerResult(out.params)
 
                 # Update;
                 var_names = []#res.var_names
@@ -2233,10 +2302,11 @@ class Mainbody(GsfBase):
                 for key in out.params:
                     if out.params[key].vary:
                         var_names.append(key)
-                        params_value[key] = np.median(flat_samples[nburn:,ii])
+                        params_value[key] = np.median(flat_samples[:,ii])
                         ii += 1
 
-                flatchain = pd.DataFrame(data=flat_samples[nburn:,:], columns=var_names)
+                # flat_samples has already been burnt in (see get_chain above).
+                flatchain = pd.DataFrame(data=flat_samples, columns=var_names)
 
                 class get_res:
                     def __init__(self, flatchain, var_names, params_value, res):
@@ -2256,7 +2326,6 @@ class Mainbody(GsfBase):
                 from dynesty import NestedSampler
 
                 nlive = self.nmc      # number of live point
-                maxmcmc = self.nmc    # maximum MCMC chain length
                 nthreads = ncpu       # use one CPU core
                 bound = 'multi'   # use MutliNest algorithm for bounds
                 sample = 'unif' #'rwalk' # uniform sampling
@@ -2277,27 +2346,37 @@ class Mainbody(GsfBase):
                 bound=bound, sample=sample, nlive=nlive, ptform_args=ptform_args, logl_args=logl_args, logl_kwargs=logl_kwargs)
 
                 # Run;
-                sampler.run_nested(dlogz=tol, maxiter=maxmcmc, print_progress=self.f_disp)                 
+                # NMC sets the number of live points; the run stops when the remaining evidence < dlogz,
+                # or after `maxiter_nest` iterations. (Previously NMC itself was used as `maxiter`,
+                # which stopped the run after only NMC iterations, before the live points converged.)
+                maxiter_nest = 20 * nlive
+                maxcall_nest = 2000 * nlive
+                sampler.run_nested(dlogz=tol, maxiter=maxiter_nest, maxcall=maxcall_nest, print_progress=self.f_disp)
+                if sampler.results.niter >= maxiter_nest or np.sum(sampler.results.ncall) >= maxcall_nest:
+                    self.logger.warning('Nested sampling stopped at the iteration/call limit (%d/%d) before reaching dlogz=%.2f.'%(maxiter_nest, maxcall_nest, tol))                 
                 res0 = sampler.results # get results dictionary from sampler
                 
-                # Dummy just to get structures;
-                mini = Minimizer(class_post.lnprob, out.params, fcn_args=[self.dict['fy'], self.dict['ey'], self.dict['wht2'], self.f_dust], f_disp=False, \
-                    moves=[(emcee.moves.DEMove(), 0.8), (emcee.moves.DESnookerMove(), 0.2),])
-                res = mini.emcee(burn=0, steps=10, thin=1, nwalkers=self.nwalk, 
-                params=out.params, is_weighted=True, ntemps=self.ntemp, workers=ncpu, float_behavior='posterior')
+                # Equally-weighted posterior samples (nested samples carry importance weights);
+                try:
+                    samples_eq = res0.samples_equal()
+                except AttributeError:
+                    from dynesty.utils import resample_equal
+                    samples_eq = resample_equal(res0.samples, np.exp(res0.logwt - res0.logz[-1]))
+
+                # Result structure;
+                res = _SamplerResult(out.params)
 
                 # Update;
-                nburn = int(self.nmc/2)
                 var_names = []#res.var_names
                 params_value = {}
                 ii = 0
                 for key in out.params:
                     if out.params[key].vary:
                         var_names.append(key)
-                        params_value[key] = np.median(res0.samples[nburn:,ii])
+                        params_value[key] = np.median(samples_eq[:,ii])
                         ii += 1
 
-                flatchain = pd.DataFrame(data=res0.samples[nburn:,:], columns=var_names)
+                flatchain = pd.DataFrame(data=samples_eq, columns=var_names)
 
                 class get_res:
                     def __init__(self, flatchain, var_names, params_value, res):
@@ -2324,8 +2403,7 @@ class Mainbody(GsfBase):
             #----------- Save pckl file
             #-------- store chain into a cpkl file
             start_mc = timeit.default_timer()
-            burnin = int(self.nmc/2)
-            #burnin   = 0 # Since already burnt in.
+            burnin = 0 # The saved chain has already been burnt in.
             savepath = self.DIR_OUT
 
             use_pickl = False
@@ -2359,7 +2437,15 @@ class Mainbody(GsfBase):
                 for par in var_names:
                     val_truth.append(params_value[par])
                 
-                fig1 = corner.corner(flatchain, labels=var_names, \
+                # Columns without any spread (e.g. a stuck chain) make corner fail; give them a small range.
+                corner_range = []
+                for par in var_names:
+                    vmin, vmax = np.nanmin(flatchain[par]), np.nanmax(flatchain[par])
+                    if not vmax > vmin:
+                        corner_range.append((vmin - 0.5, vmax + 0.5))
+                    else:
+                        corner_range.append(1.0)
+                fig1 = corner.corner(flatchain, labels=var_names, range=corner_range, \
                 label_kwargs={'fontsize':16}, quantiles=quantiles, show_titles=False, \
                 title_kwargs={"fontsize": 14}, \
                 truths=val_truth, \
@@ -2566,8 +2652,7 @@ class Mainbody(GsfBase):
             for nn in range(len(fm_tmp[:,0])):
                 fm_s += fm_tmp[nn,:] * pars['C%d'%nn]
 
-            fint = interpolate.interp1d(xm_s, fm_s, kind='nearest', fill_value="extrapolate")
-            fm_int = fint(xobs)
+            fm_int = interp_nearest(xm_s, fm_s, xobs)
 
             if fcon is None:
                 self.logger.warning('Data is none')
@@ -2578,7 +2663,6 @@ class Mainbody(GsfBase):
         # Start redshift search;
         for zz in range(len(zspace)):
             out_cz = minimize(residual_z, fit_par_cz, args=([zspace[zz]]), method=method)
-            keys = fit_report(out_cz).split('\n')
 
             csq  = out_cz.chisqr
             rcsq = out_cz.redchi
@@ -2595,7 +2679,7 @@ class Mainbody(GsfBase):
             fig = plt.figure(figsize=(5,2.5))
             ax1 = fig.add_subplot(111)
             ax1.plot(zspace,chi2s[:,1])
-            ax1.set_ylabel('Reduced-$\chi^2$',fontsize=18)
+            ax1.set_ylabel('Reduced-$\\chi^2$',fontsize=18)
             ax1.set_xlabel('$z$',fontsize=18)
             ax1.set_title('Redshift Fitting Result')
             plt.savefig(os.path.join(self.DIR_OUT, 'zchi_%s.png'%self.ID), dpi=200)
@@ -2634,7 +2718,7 @@ class Mainbody(GsfBase):
         ax1.set_xscale('log')
 
         ax1.legend(loc=2)
-        ax1.set_xlabel('Wavelength [$\mathrm{\AA}$]')
+        ax1.set_xlabel('Wavelength [$\\mathrm{\\AA}$]')
         ax1.set_ylabel('Flux$_\\nu$ (arb.)')
         return fig
     

@@ -8,6 +8,21 @@ from .function_igm import inoue_igm
 # from .maketmp_filt import maketemp
 
 
+_KEYS_A = ['A%d'%aa for aa in range(1000)]
+_KEYS_Z = ['Z%d'%aa for aa in range(1000)]
+
+
+def _get_zmc(par, zdefault):
+    '''Redshift from a parameter container (lmfit Parameters, a fit result, or a values dict).'''
+    if hasattr(par, 'params'):
+        par = par.params
+    try:
+        zmc = par['zmc']
+    except (KeyError, TypeError):
+        return zdefault
+    return float(getattr(zmc, 'value', zmc))
+
+
 class Func():
     '''
     The list of (possible) `Func` attributes is given below:
@@ -140,8 +155,9 @@ class Func():
         return lib
 
 
-    def open_spec_dust_fits(self, fall:int = 0):
+    def open_spec_dust_fits(self, fall:int = 0, orig:bool = False):
         '''Loads dust template in obs range.
+        `orig` is accepted for symmetry with open_spec_fits; dust templates have no separate original version.
         '''
         if fall == 0:
             hdu0 = self.MB.af['spec_dust']
@@ -183,35 +199,38 @@ class Func():
             else:
                 lib = self.MB.lib
 
-        for aa in range(self.MB.npeak):
-            if self.MB.ZEVOL==1 or aa == 0:
-                Z = par['Z'+str(aa)]
-                NZ = self.MB.bfnc.Z2NZ(Z)
+        MB = self.MB
+        nZZ, nAA = len(self.ZZ), len(self.AA)
+        for aa in range(MB.npeak):
+            kA, kZ = _KEYS_A[aa], _KEYS_Z[aa]
+            if MB.ZEVOL==1 or aa == 0:
+                Z = par[kZ]
+                NZ = MB.bfnc.Z2NZ(Z)
 
             if f_check_limit:
                 # Check limit;
-                if par['A'+str(aa)] < self.MB.Amin:
-                    par['A'+str(aa)] = self.MB.Amin
-                if par['A'+str(aa)] > self.MB.Amax:
-                    par['A'+str(aa)] = self.MB.Amax
+                if par[kA] < MB.Amin:
+                    par[kA] = MB.Amin
+                if par[kA] > MB.Amax:
+                    par[kA] = MB.Amax
                 # Z limit:
-                if aa == 0 or self.MB.ZEVOL == 1:
-                    if par['Z%d'%aa] < self.MB.Zmin:
-                        par['Z%d'%aa] = self.MB.Zmin
-                    if par['Z%d'%aa] > self.MB.Zmax:
-                        par['Z%d'%aa] = self.MB.Zmax
+                if aa == 0 or MB.ZEVOL == 1:
+                    if par[kZ] < MB.Zmin:
+                        par[kZ] = MB.Zmin
+                    if par[kZ] > MB.Zmax:
+                        par[kZ] = MB.Zmax
 
             # Is A in logspace?
             if f_Alog:
-                A00 = 10**par['A'+str(aa)]
+                A00 = 10**par[kA]
             else:
-                A00 = par['A'+str(aa)]
+                A00 = par[kA]
 
-            coln = int(2 + pp*len(self.ZZ)*len(self.AA) + NZ*len(self.AA) + aa)
+            coln = int(2 + pp*nZZ*nAA + NZ*nAA + aa)
 
             if f_get_Mtot:
-                mslist = self.MB.af['ML']['ML_'+str(NZ)][aa]
-                Mtot += 10**(par['A%d'%aa] + np.log10(mslist))
+                mslist = MB.af['ML']['ML_'+str(NZ)][aa]
+                Mtot += 10**(par[kA] + np.log10(mslist))
 
             if aa == 0:
                 nr = lib[:,0]
@@ -485,10 +504,7 @@ class Func():
             par = par.params
 
         if self.MB.fzmc == 1:
-            try:
-                zmc = par['zmc'].value
-            except:
-                zmc = self.MB.zgal
+            zmc = _get_zmc(par, self.MB.zgal)
         else:
             zmc = self.MB.zgal
 
@@ -532,15 +548,16 @@ class Func():
                 
                 if self.MB.f_spec:
                     con_bb = (nr>=self.MB.NRbb_lim)
+                    # xx is a view into the template library; do not modify it in place.
+                    xx = xx.copy()
                     xx[con_bb] = xx_s
                     yy[con_bb] = yy_s
                     xx_s = xx
                     yy_s = yy
 
             else:
-                fint = interpolate.interp1d(xx, yy, kind='nearest', fill_value="extrapolate")
                 xx_s = xx / (1+self.MB.zgal) * (1+zmc)
-                yy_s = fint(xx_s)
+                yy_s = interp_nearest(xx, yy, xx_s)
 
         else:
             xx_s = xx
@@ -609,7 +626,7 @@ class Func():
         yy = 10**m_dust * lib[:,coln]
 
         if self.MB.fzmc == 1:
-            zmc = par.params['zmc'].value
+            zmc = _get_zmc(par, self.MB.zgal)
         else:
             zmc = self.MB.zgal
 
@@ -619,8 +636,7 @@ class Func():
         # How much does this cost in time?
         if round(zmc,nprec) != round(self.MB.zgal,nprec):
             xx_s = xx / (1+self.MB.zgal) * (1+zmc)
-            fint = interpolate.interp1d(xx, yy, kind='nearest', fill_value="extrapolate")
-            yy_s = fint(xx_s)
+            yy_s = interp_nearest(xx, yy, xx_s)
         else:
             xx_s = xx
             yy_s = yy
@@ -664,9 +680,10 @@ class Func_tau():
         self.f_af0 = False
 
 
-    def open_spec_dust_fits(self, fall:int = 0):
+    def open_spec_dust_fits(self, fall:int = 0, orig:bool = False):
         '''
         Load dust template in obs range.
+        `orig` is accepted for symmetry with open_spec_fits; dust templates have no separate original version.
         '''
         ID0 = self.MB.ID
         tau0= self.MB.tau0
@@ -749,9 +766,9 @@ class Func_tau():
                         lib[:,0] = nr[:]
                         lib[:,1] = xx[:]
                     if orig:
-                        colname = 'fspec_orig_agn_Z%d'%zz + '_logU%d'%uu
+                        colname = 'fspec_orig_agn_Z%d'%zz + '_AGNTAU%d'%uu
                     else:
-                        colname = 'fspec_agn_Z%d'%zz + '_logU%d'%uu
+                        colname = 'fspec_agn_Z%d'%zz + '_AGNTAU%d'%uu
                     colnall = int(2 + zz * NU + uu) # 2 takes account of wavelength and AV columns.
                     lib[:,colnall] = hdu0[colname]
         else:
@@ -807,7 +824,7 @@ class Func_tau():
                 if par['AGE'+str(aa)] < self.MB.agemin:
                     par['AGE'+str(aa)] = self.MB.agemin
                 if par['AGE'+str(aa)] > self.MB.agemax:
-                    par['AGE'+str(aa)].value = self.MB.agemax
+                    par['AGE'+str(aa)] = self.MB.agemax
 
             # Is A in logspace?
             if f_Alog:
@@ -818,7 +835,8 @@ class Func_tau():
             tau,age = par['TAU%d'%aa],par['AGE%d'%aa]
 
             NZ, NT, NA = self.MB.bfnc.Z2NZ(Z,tau,age)
-            coln = int(2 + NZ*self.MB.ntau*self.MB.npeak + NT*self.MB.npeak + NA)
+            # Library columns are ordered as (Z, tau, age-grid); see open_spec_fits.
+            coln = int(2 + NZ*self.MB.ntau*self.MB.nage + NT*self.MB.nage + NA)
             mslist = self.MB.af['ML']['ML_'+str(NZ)+'_'+str(NT)][NA]
             Mtot += 10**(par['A%d'%aa] + np.log10(mslist))
 
@@ -846,6 +864,12 @@ class Func_tau():
     def get_total_flux_agn(self, par, f_Alog=True, lib_all=True, pp=0, lib=None, f_get_Mtot=False, f_check_limit=True):
         '''
         '''
+        if lib is None:
+            if lib_all:
+                lib = self.MB.lib_agn_all
+            else:
+                lib = self.MB.lib_agn
+
         Mtot = 0
         try:
             Aagn = par['Aagn']
@@ -987,7 +1011,7 @@ class Func_tau():
             nAGNTAU = np.argmin(np.abs(self.MB.AGNTAUs - AGNTAU))
             coln = int(2 + NZ*NU + nAGNTAU)
         else:
-            coln = int(2 + NZ*self.MB.ntau*self.MB.npeak + NT*self.MB.npeak + NA)
+            coln = int(2 + NZ*self.MB.ntau*self.MB.nage + NT*self.MB.nage + NA)
 
         nr = lib[:,0]
         xx = lib[:,1] # This is OBSERVED wavelength range at z=zgal
@@ -1026,7 +1050,7 @@ class Func_tau():
         return A00 * yyd_sort, xxd_sort
 
 
-    def tmp04_dust(self, par, nprec=1):
+    def tmp04_dust(self, par, nprec=1, return_full=False):
         '''
         Makes model template with a given param setself.
         Also dust attenuation.
@@ -1038,21 +1062,28 @@ class Func_tau():
             m_dust = -99
             t_dust = 0
 
-        nr = self.MB.lib_dust[:,0]
-        xx = self.MB.lib_dust[:,1] # This is OBSERVED wavelength range at z=zgal
+        if return_full:
+            lib = self.MB.lib_dust_all
+        else:
+            lib = self.MB.lib_dust
+
+        nr = lib[:,0]
+        xx = lib[:,1] # This is OBSERVED wavelength range at z=zgal
         coln= 2+int(t_dust+0.5)
-        yy = 10**m_dust * self.MB.lib_dust[:,coln]
+        yy = 10**m_dust * lib[:,coln]
+
+        if return_full:
+            return yy, xx
 
         if self.MB.fzmc == 1:
-            zmc = par.params['zmc'].value
+            zmc = _get_zmc(par, self.MB.zgal)
         else:
             zmc = self.MB.zgal
 
         # How much does this cost in time?
         if round(zmc,nprec) != round(self.MB.zgal,nprec):
             xx_s = xx / (1+self.MB.zgal) * (1+zmc)
-            fint = interpolate.interp1d(xx, yy, kind='nearest', fill_value="extrapolate")
-            yy_s = fint(xx_s)
+            yy_s = interp_nearest(xx, yy, xx_s)
         else:
             xx_s = xx
             yy_s = yy
@@ -1076,10 +1107,7 @@ class Func_tau():
             par = par.params
 
         if self.MB.fzmc == 1:
-            try:
-                zmc = par['zmc'].value
-            except:
-                zmc = self.MB.zgal
+            zmc = _get_zmc(par, self.MB.zgal)
         else:
             zmc = self.MB.zgal
 
@@ -1098,6 +1126,8 @@ class Func_tau():
         if f_neb:
             # @@@ Not clear why f_check_limit cannot work
             nr, xx, yy, Mtot = self.get_total_flux_neb(par, f_Alog=f_Alog, lib_all=lib_all, f_get_Mtot=True, f_check_limit=check_bound)#, f_check_limit=True)
+        elif f_agn:
+            nr, xx, yy, Mtot = self.get_total_flux_agn(par, f_Alog=f_Alog, lib_all=lib_all, f_get_Mtot=True, f_check_limit=check_bound)
         else:
             # @@@ Not clear why f_check_limit cannot work
             nr, xx, yy, Mtot = self.get_total_flux(par, f_Alog=f_Alog, lib_all=lib_all, f_get_Mtot=True, f_check_limit=check_bound)#, f_check_limit=True)
@@ -1114,6 +1144,8 @@ class Func_tau():
                 else:
                     if f_neb:
                         nr_full, xx_full, yy_full = self.get_total_flux_neb(par, f_Alog=f_Alog, lib_all=True)
+                    elif f_agn:
+                        nr_full, xx_full, yy_full = self.get_total_flux_agn(par, f_Alog=f_Alog, lib_all=True)
                     else:
                         nr_full, xx_full, yy_full = self.get_total_flux(par, f_Alog=f_Alog, lib_all=True)
 
@@ -1121,15 +1153,16 @@ class Func_tau():
                 
                 if self.MB.f_spec:
                     con_bb = (nr>=self.MB.NRbb_lim)
+                    # xx is a view into the template library; do not modify it in place.
+                    xx = xx.copy()
                     xx[con_bb] = xx_s
                     yy[con_bb] = yy_s
                     xx_s = xx
                     yy_s = yy
 
             else:
-                fint = interpolate.interp1d(xx, yy, kind='nearest', fill_value="extrapolate")
                 xx_s = xx / (1+self.MB.zgal) * (1+zmc)
-                yy_s = fint(xx_s)
+                yy_s = interp_nearest(xx, yy, xx_s)
 
         else:
             xx_s = xx

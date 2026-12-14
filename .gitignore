@@ -35,3 +35,5 @@ docs/_build/doctrees/environment.pickle
 docs/_build/doctrees/environment.pickle
 docs/_build/doctrees/environment.pickle
 *.pickle
+__pycache__/
+gsf.egg-info/scm_*.json

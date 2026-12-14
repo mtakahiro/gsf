@@ -20,6 +20,39 @@ class Post():
         self.gauss_Mdyn = None
         self.Na = len(self.mb.age)
         self.mb.prior = None
+        self._vary_out = None
+        self._vary_keys = None
+        self._vary_min = None
+        self._vary_max = None
+
+
+    def _get_data_masks(self, fy, ey, wht, NR, SNlim, NRbb_lim):
+        '''(wht>0)&(fy>0)&(ey>0), and the non-detection mask; cached per data set.'''
+        key = (id(fy), id(ey), id(wht), id(NR), SNlim, NRbb_lim)
+        cache = getattr(self, '_mask_cache', None)
+        if cache is None or cache[0] != key or cache[1] is not fy or cache[2] is not ey or cache[3] is not wht or cache[4] is not NR:
+            with np.errstate(divide='ignore', invalid='ignore'):
+                con_data = (wht>0) & (fy>0) & (ey>0)
+                con_up = (ey>0) & (fy/ey<=SNlim) & (NRbb_lim<NR)
+            cache = (key, fy, ey, wht, NR, con_data, con_up)
+            self._mask_cache = cache
+        return cache[5], cache[6]
+
+
+    def _get_vary(self, out):
+        '''Names and bounds of the varying parameters of `out`, cached per result object.'''
+        if self._vary_out is not out:
+            keys, mins, maxs = [], [], []
+            for key in out.params:
+                if out.params[key].vary:
+                    keys.append(key)
+                    mins.append(out.params[key].min)
+                    maxs.append(out.params[key].max)
+            self._vary_keys = keys
+            self._vary_min = np.asarray(mins, dtype=float)
+            self._vary_max = np.asarray(maxs, dtype=float)
+            self._vary_out = out
+        return self._vary_keys, self._vary_min, self._vary_max
 
 
     def residual(self, pars, fy:float, ey:float, wht:float, f_fir:bool, out:bool=False, 
@@ -94,8 +127,12 @@ class Post():
         sig = wht[:] * 0
         con_res = (wht>0)
         con_res_r = (wht==0)
-        sig[con_res] = ey[con_res]**2 + model[con_res]**2 * np_exp(logf)**2
-        sig[con_res_r] = wht[con_res_r] * 0 + np.inf
+        if logf == -np.inf and np.all(con_res | con_res_r):
+            # Common case (no error-inflation parameter); same values, fewer operations.
+            sig = np.where(con_res, ey**2, np.inf)
+        else:
+            sig[con_res] = ey[con_res]**2 + model[con_res]**2 * np_exp(logf)**2
+            sig[con_res_r] = wht[con_res_r] * 0 + np.inf
 
         if fy is None:
             if verbose:
@@ -230,27 +267,26 @@ class Post():
                         return lnpreject
 
         # Check range:
-        if not out==None:
-            ii = 0
-            for key in out.params:
-                if out.params[key].vary:
-                    cmin = out.params[key].min
-                    cmax = out.params[key].max
-                    if pos[ii]<cmin or pos[ii]>cmax or np.isnan(pos[ii]):
-                        return lnpreject
-                    vals[key].value = pos[ii]
-                    ii += 1
+        if out is not None:
+            keys, cmin, cmax = self._get_vary(out)
+            pos = np.asarray(pos, dtype=float)
+            # Also rejects NaN;
+            if not np.all((pos >= cmin) & (pos <= cmax)):
+                return lnpreject
+            for ii, key in enumerate(keys):
+                vals[key].value = pos[ii]
 
         resid, model = self.residual(vals, fy, ey, wht, f_fir, out=True, f_val=f_val, f_penlize=False)
 
-        con_res = (model>=0) & (wht>0) & (fy>0) & (ey>0)
+        # Masks that depend only on the data; computed once per data set.
+        con_data, con_up = self._get_data_masks(fy, ey, wht, NR, SNlim, NRbb_lim)
+        con_res = (model>=0) & con_data
         sig_con = np.sqrt(ey[con_res]**2 + model[con_res]**2 * np_exp(2 * logf))
         chi_nd = 0.0
 
         # con_up = (ey>0) & (fy/ey<=SNlim)
         # Or force avoid spec??
-        con_up = (ey>0) & (fy/ey<=SNlim) & (NRbb_lim<NR)
-        if f_chind and len(fy[con_up])>0:
+        if f_chind and np.any(con_up):
             x_erf = (ey[con_up]/SNlim - model[con_up]) / (np.sqrt(2) * ey[con_up]/SNlim)
             f_erf = erf(x_erf)
             if np.min(f_erf) <= -1:
@@ -421,7 +457,7 @@ class Post():
                 import matplotlib.pyplot as plt
                 plt.close()
                 yy = np.arange(-2,2,0.1)
-                plt.plot(yy, np.log(self.mb.prior[key_param].pdf((yy-mu) * np.sqrt(2) / sigma)), label='$\sigma=%.1f$'%(sigma))
+                plt.plot(yy, np.log(self.mb.prior[key_param].pdf((yy-mu) * np.sqrt(2) / sigma)), label='$\\sigma=%.1f$'%(sigma))
                 plt.legend(loc=0)
                 plt.show()
                 hoge

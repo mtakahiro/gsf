@@ -2,6 +2,66 @@
 
 All notable changes to this project will be documented in this file.
 
+## v2.1.0 - 2026-12-14
+
+Python 3.13 / NumPy 2.x support, bug fixes, and speed-ups.
+
+### Compatibility
+- Requires Python >= 3.13. Fixed failures under NumPy >= 2.5, where a 1-element array can no longer be
+  cast to a scalar (catalog lookup in `load_data`, redshift lookup, SFR(UV) in `write_files_sed`).
+- Fixed invalid escape sequences in plot labels (SyntaxWarning on Python >= 3.12).
+- Replaced `scipy.integrate.cumtrapz` (removed in SciPy 1.14); specutils < 2.0 is still supported.
+- Restored the runtime dependency list in `pyproject.toml` (it was commented out, so `pip install gsf`
+  installed no dependencies); test/docs/nested-sampling extras are now optional.
+- `gsf.__version__` no longer shadows the `gsf.version` module, and `__version_commit__` holds the git hash.
+- `ZGAL` in input files is accepted as a deprecated alias of `ZMC` (the bundled example now uses `ZMC`).
+- If `$GSF` is not set, the repository directory is used instead of raising a `NameError`.
+
+### Bug fixes
+- MCMC: burn-in was discarded up to three times (in `get_chain`, again in `main`, and in `write_param`),
+  which wasted most samples and could leave an empty chain (e.g. NWALK=20, NMC=1000).
+- MCMC: when the convergence check stopped early, only 2% (not 50%) was burnt in.
+- `zmc` bounds now respect `ZMCMIN`/`ZMCMAX` (they were always reset to [0, 15]).
+- IGM (Inoue+14): the optical depth was reused while `zmc` changed by up to 3%(1+z), so the Lyman break
+  did not follow redshift during sampling. It is now exact for every redshift.
+- FIR dust: the modified-blackbody templates applied the Mpc->cm conversion twice (~1e49x too faint);
+  the CMB term is now subtracted rather than added.
+- FIR dust: fixed crashes in `open_spec_dust_fits(orig=...)`, `write_files_sed`, and `plot_bbmodel_sed`.
+- Spectra without `MORP`/`VDISP` crashed (missing key; zero-width Gaussian LSF).
+- Nested sampling (`MC_SAMP NEST`) called a non-existent `Post.lnprob`, used the importance-weighted
+  samples as if they were equally weighted, stopped after only NMC iterations, read the error parameter
+  as `f` instead of `logf`, and modified dynesty's unit cube in place.
+- Tau models (`SFH_FORM`): the log `AGE` parameter was matched against the linear age grid; library
+  columns were indexed with `NPEAK` instead of the age-grid length; AGN columns had the wrong name;
+  `get_template(f_agn=True)` returned the stellar model (so it was added twice); `tmp04_dust` lacked
+  `return_full`; `plot_sed_tau` referenced undefined variables and corrupted line fluxes.
+- `get_leastsq` always reported Zbest = 0.
+- `realtau_*` in the z=0 templates stored stellar masses instead of age-bin widths.
+- `check_redshift` parsed chi2 from `fit_report` text; it now uses `out.chisqr`/`out.redchi`.
+- `get_template` no longer modifies the template library's wavelength column in place.
+- `write_param` wrote the nebular posterior (`Aneb`, `logU`) into the AGN columns (`Aagn`, `AGNTAU`).
+- A user-supplied `DELAGNTAU` was ignored (replaced by 1.0).
+- `f_plot_resid=True`, `self.dict_model += {...}`, `fplt=6`, NWALK < 2*ndim (now raised automatically),
+  a corner plot of a chain without spread, and several debugging leftovers (`hoge`, `error`) that raised
+  `NameError` now behave sensibly.
+
+### Known limitations (unchanged behaviour, now warned about)
+- With `ADD_AGN`, the default AGN model is a power law, f ~ lambda^AGNTAU, while the default AGNTAU range
+  (5 to 15) corresponds to FSPS optical depths. A warning is issued; set `AGNTAUMIN`/`AGNTAUMAX` to slopes.
+- Nested sampling stops at 20 x NMC iterations or 2000 x NMC likelihood calls; a warning is issued if
+  this happens before `dlogz` is reached (likely for very high S/N photometry).
+
+### Performance
+- Likelihood: data kept as plain ndarrays (astropy `Column` overhead), no `interp1d` construction per
+  call, cached Calzetti curve on a fixed grid, IGM evaluated only blueward of Lyman alpha and vectorized,
+  cached parameter bounds and data masks.
+- Plotting/post-processing: faster `filconv` and percentile computation; the 10-step dummy emcee run used
+  only to build a result structure was removed.
+- Measured on the bundled example (NMC=1000, NWALK=50): MCMC 12.9 s -> 11.0 s with z free (while the IGM
+  is now exact), 6.8 s -> 5.0 s with z fixed; end-to-end 10-18% faster.
+- `NCPU` (> 1) now runs the emcee/zeus samplers on a process pool (`fork` start method). This helps when
+  the likelihood is expensive (e.g. long spectra); for broadband-only fits serial is usually faster.
+
 ## v2.0.0 - 2025-12-31
 
 Changelog (auto-generated):

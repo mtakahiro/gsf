@@ -49,7 +49,7 @@ NIMF		0 # Choice of IMF. 0=Salpeter, 1=Chabrier, 2=Kroupa, 3=van Dokkum, 4=Dave,
 #
 ID		    43114
 PA		    00
-ZGAL		1.90212 # Initial guess of source redshift.
+ZMC		1.90212 # Initial guess of source redshift.
 CZ0 		0.83167 # Initial guess of spectral normalization for G102.
 CZ1		    0.96804 # Initial guess of spectral normalization for G141.
 #LINE 		4102,4341,4861,4959 #3869.,3894.6,4102,4341,4960.,5008.  # Emission line, iin AA.
