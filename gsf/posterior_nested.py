@@ -1,7 +1,6 @@
 import numpy as np
 import sys
 import scipy.integrate as integrate
-from scipy.integrate import cumtrapz
 from scipy import special,stats
 
 from .function import *
@@ -43,13 +42,7 @@ class Post_nested:
             model = np.append(model,model_dust[n_optir:])
             x1 = np.append(x1,x1_dust[n_optir:])
 
-        if self.mb.ferr:
-            try:
-                f = vals['f']
-            except:
-                f = 0
-        else:
-            f = 0 # temporary... (if f is param, then take from vals dictionary.)
+        f = self._get_f(vals)
 
         #con_res = (model>0) & (wht>0) #& (ey>0)
         sig = np.sqrt(1./wht + (f**2*model**2))
@@ -64,6 +57,17 @@ class Post_nested:
             return resid # i.e. residual/sigma. Because is_weighted = True.
         else:
             return resid, model # i.e. residual/sigma. Because is_weighted = True.
+
+
+    def _get_f(self, vals):
+        '''Fractional error-inflation factor, from the `logf` parameter (see Post.residual).'''
+        if not self.mb.ferr:
+            return 0
+        try:
+            logf = vals['logf']
+            return np.exp(float(getattr(logf, 'value', logf)))
+        except (KeyError, TypeError):
+            return 0
 
 
     def get_dict(self, pars):
@@ -102,13 +106,7 @@ class Post_nested:
             model = np.append(model,model_dust[n_optir:])
             x1 = np.append(x1,x1_dust[n_optir:])
 
-        if self.mb.ferr:
-            try:
-                f = vals['f']
-            except:
-                f = 0
-        else:
-            f = 0 # temporary... (if f is param, then take from vals dictionary.)
+        f = self._get_f(vals)
 
         #con_res = (model>0) & (wht>0) #& (ey>0)
         sig = np.sqrt(1./wht + (f**2*model**2))
@@ -145,7 +143,8 @@ class Post_nested:
             tuple: a new tuple or array with the transformed parameters.
         """
 
-        #prior = np.zeros(len(pars),'float')
+        # dynesty requires the input unit cube not to be modified in place;
+        pars = np.array(pars, dtype=float, copy=True)
         if True:
             ii = 0
             for key in self.params:
@@ -176,13 +175,8 @@ class Post_nested:
         This is a copy from lnprob, with respr=0.
 
         '''
-        vals = pars#.valuesdict()
-        if self.mb.ferr == 1:
-            f = vals['f']
-        else:
-            f = 0
-
         resid, model = self.residual_nest(pars, fy, ey, wht, f_fir, out=True)
+        f = self._get_f(self.params)
         con_res = (model>=0) & (wht>0) & (fy>0) & (ey>0) # Instead of model>0; model>=0 is for Lyman limit where flux=0. This already exclude upper limit.
         sig_con = np.sqrt(1./wht[con_res]+f**2*model[con_res]**2) # To avoid error message.
         chi_nd = 0.0
@@ -211,10 +205,7 @@ class Post_nested:
         '''
 
         vals = pars #.valuesdict()
-        if self.mb.ferr == 1:
-            f = vals['f']
-        else:
-            f = 0
+        f = self._get_f(vals)
 
         resid, model = self.residual(pars, fy, ey, wht, f_fir, out=True)
         con_res = (model>=0) & (wht>0) & (fy>0) & (ey>0) # Instead of model>0; model>=0 is for Lyman limit where flux=0. This already exclude upper limit.

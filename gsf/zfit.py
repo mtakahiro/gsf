@@ -3,7 +3,7 @@ import sys
 from lmfit import Model, Parameters, minimize, fit_report, Minimizer
 import scipy.interpolate as interpolate
 import matplotlib.pyplot as plt
-from .function import check_line_cz_man
+from .function import check_line_cz_man, interp_nearest
 
 
 def lnprob_cz(pars, zprior, prior, zliml, zlimu, args, kwargs):
@@ -26,7 +26,6 @@ def lnprob_cz(pars, zprior, prior, zliml, zlimu, args, kwargs):
             resid += np.log(2 * np.pi * s_z**2)
             return -0.5 * np.sum(resid) + respr
     elif z<zliml or z>zlimu:
-        print(z)
         return -np.inf
     else:
         resid += np.log(2 * np.pi * s_z**2)
@@ -46,10 +45,8 @@ def residual_z(pars, xm_tmp, fm_tmp, xobs, fobs, eobs, NR, data_len, NRbb_lim=10
     Cz2s = vals['Cz2']
 
     xm_s = xm_tmp * (1+z)
-    fint = interpolate.interp1d(xm_s, fm_tmp, kind='nearest', fill_value="extrapolate")
-    # @@@ Maybe for future consideration.
-    # fint = interpolate.interp1d(xm_s, fm_tmp, kind='linear', fill_value="extrapolate")
-    fm_s = fint(xobs)
+    # Same as interp1d(kind='nearest', fill_value="extrapolate");
+    fm_s = interp_nearest(xm_s, fm_tmp, xobs)
 
     Cs = [Cz0s, Cz1s, Cz2s]
     fy02 = []
@@ -148,16 +145,7 @@ def check_redshift(fobs, eobs, xobs, fm_tmp, xm_tmp, zbest, zprior, prior, NR, d
     kwargs_res = {'include_photometry':include_photometry, 'f_line_check':f_line_check, 'NRbb_lim':NRbb_lim}
 
     out_cz = minimize(residual_z, fit_par_cz, args=args_res, method='nelder')
-    keys = fit_report(out_cz).split('\n')
-    for key in keys:
-        if key[4:7] == 'chi':
-            skey = key.split(' ')
-            csq = float(skey[14])
-        if key[4:7] == 'red':
-            skey = key.split(' ')
-            rcsq = float(skey[7])
-
-    fitc_cz = [csq, rcsq] # Chi2, Reduced-chi2
+    fitc_cz = [out_cz.chisqr, out_cz.redchi] # Chi2, Reduced-chi2
 
     mini_cz = Minimizer(lnprob_cz, out_cz.params, (zprior, prior, zliml, zlimu, args_res, kwargs_res))
     res_cz = mini_cz.emcee(burn=int(nmc_cz/2), steps=nmc_cz, thin=nthin, nwalkers=nwalk_cz, params=out_cz.params, is_weighted=True)
@@ -187,8 +175,7 @@ def get_chi2(zz_prob, fy_cz, ey_cz, x_cz, fm_tmp, xm_tmp, file_zprob, rms_lim=1e
     for ii in range(len(zz_prob)):
         z = zz_prob[ii]
         xm_s = xm_tmp * (1+z)
-        fint = interpolate.interp1d(xm_s, fm_tmp, kind='nearest', fill_value="extrapolate")
-        fm_s = fint(x_cz)
+        fm_s = interp_nearest(xm_s, fm_tmp, x_cz)
 
         wht = 1./np.square(ey_cz)
         lnprob_cz = -0.5 * np.nansum( np.square((fm_s - fy_cz)[mask] * np.sqrt(wht[mask])) ) # i.e. (residual/sigma)^2

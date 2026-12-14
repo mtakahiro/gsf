@@ -91,8 +91,8 @@ class PLOT(object):
 
     def get_figure_format_sfh(self, Tzz, zredl, lsfrl, lsfru, y2min, y2max, Txmin, Txmax):
         """"""
-        self.axes['ax1'].set_xlabel('$t_\mathrm{lookback}$/Gyr', fontsize=12)
-        self.axes['ax2'].set_xlabel('$t_\mathrm{lookback}$/Gyr', fontsize=12)
+        self.axes['ax1'].set_xlabel('$t_\\mathrm{lookback}$/Gyr', fontsize=12)
+        self.axes['ax2'].set_xlabel('$t_\\mathrm{lookback}$/Gyr', fontsize=12)
 
         # This has to come before set_xticks;
         self.axes['ax1t'].set_xscale('log')
@@ -161,25 +161,25 @@ class PLOT(object):
         ''''''
         if self.zbes<2:
             zred  = [self.zbes, 2, 3, 6]
-            zredl = ['$z_\mathrm{obs.}$', 2, 3, 6]
+            zredl = ['$z_\\mathrm{obs.}$', 2, 3, 6]
         elif self.zbes<2.5:
             zred  = [self.zbes, 2.5, 3, 6]
-            zredl = ['$z_\mathrm{obs.}$', 2.5, 3, 6]
+            zredl = ['$z_\\mathrm{obs.}$', 2.5, 3, 6]
         elif self.zbes<3.:
             zred  = [self.zbes, 3, 6]
-            zredl = ['$z_\mathrm{obs.}$', 3, 6]
+            zredl = ['$z_\\mathrm{obs.}$', 3, 6]
         elif self.zbes<5:
             zred  = [self.zbes, 5, 6, 9]
-            zredl = ['$z_\mathrm{obs.}$', 5, 6, 9]
+            zredl = ['$z_\\mathrm{obs.}$', 5, 6, 9]
         elif self.zbes<6:
             zred  = [self.zbes, 6, 9]
-            zredl = ['$z_\mathrm{obs.}$', 6, 9]
+            zredl = ['$z_\\mathrm{obs.}$', 6, 9]
         elif self.zbes<12:
             zred  = [self.zbes, 12]
-            zredl = ['$z_\mathrm{obs.}$', 12]
+            zredl = ['$z_\\mathrm{obs.}$', 12]
         else:
             zred  = [self.zbes, 20]
-            zredl = ['$z_\mathrm{obs.}$', 20]
+            zredl = ['$z_\\mathrm{obs.}$', 20]
 
         Tzz = np.zeros(len(zred), dtype=float)
         for zz in range(len(zred)):
@@ -195,22 +195,22 @@ class PLOT(object):
 
         if f_log_sfh:
             self.axes['ax1'].set_ylim(lsfrl, lsfru)
-            self.axes['ax1'].set_ylabel('$\log \dot{M}_*/M_\odot$yr$^{-1}$', fontsize=12)
+            self.axes['ax1'].set_ylabel('$\\log \\dot{M}_*/M_\\odot$yr$^{-1}$', fontsize=12)
         else:
             self.axes['ax1'].set_ylim(0, 10**lsfru)
-            self.axes['ax1'].set_ylabel('$\dot{M}_*/M_\odot$yr$^{-1}$', fontsize=12)
+            self.axes['ax1'].set_ylabel('$\\dot{M}_*/M_\\odot$yr$^{-1}$', fontsize=12)
         self.axes['ax1'].set_xlim(self.Txmin, self.Txmax)
         self.axes['ax1'].set_xscale('log')
 
-        self.axes['ax2'].set_ylabel('$\log M_*/M_\odot$', fontsize=12)
+        self.axes['ax2'].set_ylabel('$\\log M_*/M_\\odot$', fontsize=12)
         self.axes['ax2'].set_xlim(self.Txmin, self.Txmax)
         self.axes['ax2'].set_ylim(self.y2min, self.y2max)
         self.axes['ax2'].set_xscale('log')
         if taumodel:
-            lbl_ax2 = 'ID: %s\n$z_\mathrm{obs.}:%.2f$\n$\log M_\mathrm{*}/M_\odot:%.2f$\n$\log Z/Z_\odot:%.2f$\n$\log T$/Gyr$:%.2f$\n$\log \\tau$/Gyr$:%.2f$\n$A_V$/mag$:%.2f$'\
+            lbl_ax2 = 'ID: %s\n$z_\\mathrm{obs.}:%.2f$\n$\\log M_\\mathrm{*}/M_\\odot:%.2f$\n$\\log Z/Z_\\odot:%.2f$\n$\\log T$/Gyr$:%.2f$\n$\\log \\tau$/Gyr$:%.2f$\n$A_V$/mag$:%.2f$'\
                                 %(self.mb.ID, self.zbes, self.ACp[0,1], self.ZCp[0,1], np.nanmedian(self.TC[0,:]), np.nanmedian(self.TAU[0,:]), self.Avtmp[1])
         else:
-            lbl_ax2 = 'ID: %s\n$z_\mathrm{obs.}:%.2f$\n$\log M_\mathrm{*}/M_\odot:%.2f$\n$\log Z_\mathrm{*}/Z_\odot:%.2f$\n$\log T_\mathrm{*}$/Gyr$:%.2f$\n$A_V$/mag$:%.2f$'\
+            lbl_ax2 = 'ID: %s\n$z_\\mathrm{obs.}:%.2f$\n$\\log M_\\mathrm{*}/M_\\odot:%.2f$\n$\\log Z_\\mathrm{*}/Z_\\odot:%.2f$\n$\\log T_\\mathrm{*}$/Gyr$:%.2f$\n$A_V$/mag$:%.2f$'\
                                 %(self.mb.ID, self.zbes, self.ACp[0,1], self.ZCp[0,1], np.nanmedian(self.TC[0,:]), self.Avtmp[1])
 
         self.axes['ax2'].text(0.05, 0.08, lbl_ax2, 
@@ -236,8 +236,8 @@ class PLOT(object):
             self.axes['ax4'].set_yticks([-0.8, -0.4, 0., 0.4])
             self.axes['ax4'].set_yticklabels(['-0.8', '-0.4', '0', '0.4'])
             self.axes['ax4'].yaxis.labelpad = -2
-            self.axes['ax4'].set_xlabel('$t_\mathrm{lookback}$/Gyr', fontsize=12)
-            self.axes['ax4'].set_ylabel('$\log Z_*/Z_\odot$', fontsize=12)
+            self.axes['ax4'].set_xlabel('$t_\\mathrm{lookback}$/Gyr', fontsize=12)
+            self.axes['ax4'].set_ylabel('$\\log Z_*/Z_\\odot$', fontsize=12)
             self.axes['ax4t'].set_xscale('log')
             self.axes['ax4t'].xaxis.set_major_locator(ticker.FixedLocator(Tzz[:]))
             self.axes['ax4t'].xaxis.set_major_formatter(ticker.FixedFormatter(zredl[:]))
@@ -1445,17 +1445,17 @@ class PLOT(object):
         #
         # Plot Median SED;
         #
-        ytmp16 = np.nanpercentile(ytmp[:,:],16,axis=0)
-        ytmp50 = np.nanpercentile(ytmp[:,:],50,axis=0)
-        ytmp84 = np.nanpercentile(ytmp[:,:],84,axis=0)
-        ytmps_nl = [np.nanpercentile(ytmp_nl[:,:],perc,axis=0) for perc in percs]
-        ytmps_noatn = [np.nanpercentile(ytmp_noatn[:,:],perc,axis=0) for perc in percs]
+        ytmp16 = nanpercentile_fast(ytmp[:,:],16,axis=0)
+        ytmp50 = nanpercentile_fast(ytmp[:,:],50,axis=0)
+        ytmp84 = nanpercentile_fast(ytmp[:,:],84,axis=0)
+        ytmps_nl = [nanpercentile_fast(ytmp_nl[:,:],perc,axis=0) for perc in percs]
+        ytmps_noatn = [nanpercentile_fast(ytmp_noatn[:,:],perc,axis=0) for perc in percs]
         
         if self.mb.f_dust:
             ytmp_dust, ytmp_dust_full, x1_dust_full, model_tot = self.dict_model['ytmp_dust'], self.dict_model['ytmp_dust_full'], self.dict_model['x1_dust_full'], self.dict_model['model_tot']
-            ytmp_dust50 = np.nanpercentile(ytmp_dust[:,:],50, axis=0)
-            ytmp_dust50_full = np.nanpercentile(ytmp_dust_full[:,:], 50, axis=0)
-            ytmps_dust_full = [np.nanpercentile(ytmp_dust_full[:,:],perc,axis=0) for perc in percs]
+            ytmp_dust50 = nanpercentile_fast(ytmp_dust[:,:],50, axis=0)
+            ytmp_dust50_full = nanpercentile_fast(ytmp_dust_full[:,:], 50, axis=0)
+            ytmps_dust_full = [nanpercentile_fast(ytmp_dust_full[:,:],perc,axis=0) for perc in percs]
 
         #if not f_fill:
         self.axes['ax1'].fill_between(x1_tot[::nstep_plot], ytmp16[::nstep_plot], ytmp84[::nstep_plot], ls='-', lw=.5, color='gray', zorder=-2, alpha=0.5)
@@ -1491,7 +1491,7 @@ class PLOT(object):
 
         if f_fancyplot:
             alp_fancy = 0.5
-            #self.axes['ax1'].plot(x1_tot[::nstep_plot], np.nanpercentile(ytmp[:, ::nstep_plot], 50, axis=0), '-', lw=.5, color='gray', zorder=-1, alpha=1.)
+            #self.axes['ax1'].plot(x1_tot[::nstep_plot], nanpercentile_fast(ytmp[:, ::nstep_plot], 50, axis=0), '-', lw=.5, color='gray', zorder=-1, alpha=1.)
             # ysumtmp = ytmp[0, ::nstep_plot] * 0
             ysumtmp2 = ytmp[:, ::nstep_plot] * 0
             ysumtmp2_prior = ytmp[0, ::nstep_plot] * 0
@@ -1501,10 +1501,10 @@ class PLOT(object):
                 # !! Take median after summation;
                 ysumtmp2[:,:len(xm_tmp)] += ytmp_each[:, ::nstep_plot, ii]
                 if f_fill:
-                    self.axes['ax1'].fill_between(x1_tot[::nstep_plot], ysumtmp2_prior,  np.nanpercentile(ysumtmp2[:,:], 50, axis=0), linestyle='None', lw=0., color=self.col[ii], alpha=alp_fancy, zorder=-3)
+                    self.axes['ax1'].fill_between(x1_tot[::nstep_plot], ysumtmp2_prior,  nanpercentile_fast(ysumtmp2[:,:], 50, axis=0), linestyle='None', lw=0., color=self.col[ii], alpha=alp_fancy, zorder=-3)
                 else:
-                    self.axes['ax1'].plot(x1_tot[::nstep_plot], np.nanpercentile(ysumtmp2[:, ::nstep_plot], 50, axis=0), linestyle='--', lw=.5, color=self.col[ii], alpha=alp_fancy, zorder=1)
-                ysumtmp2_prior[:] = np.nanpercentile(ysumtmp2[:, :], 50, axis=0)
+                    self.axes['ax1'].plot(x1_tot[::nstep_plot], nanpercentile_fast(ysumtmp2[:, ::nstep_plot], 50, axis=0), linestyle='--', lw=.5, color=self.col[ii], alpha=alp_fancy, zorder=1)
+                ysumtmp2_prior[:] = nanpercentile_fast(ysumtmp2[:, :], 50, axis=0)
 
         elif f_fill:
             self.mb.logger.info('f_fancyplot is False. f_fill is set to False.')
@@ -1572,6 +1572,7 @@ class PLOT(object):
 
         # BB for dust
         if self.mb.f_dust:
+            xbbd, fybbd, eybbd = self.mb.data['spec_fir_obs']['x'], self.mb.data['spec_fir_obs']['fy'], self.mb.data['spec_fir_obs']['ey']
             _xbb = np.append(self.mb.dict['xbb'],xbbd)
             _fybb = np.append(self.mb.dict['fybb'],fybbd)
             _eybb = np.append(self.mb.dict['eybb'],eybbd)
@@ -1660,7 +1661,7 @@ class PLOT(object):
         for ii in range(len(AVs_med)):
             from .function import apply_dust
             yyd, _, _ = apply_dust(fl, lam, nr, AVs_med[ii], dust_model=self.mb.dust_model)
-            fl_cor = 1/yyd
+            fl_cor = 1/float(np.ravel(yyd)[0])
             SFRUV[ii] = C_SFR_Kenn * fl_cor * np.asarray(Luvs[ii]) # Msun / yr
             SFRUV_NL[ii] = C_SFR_Kenn * fl_cor * np.asarray(Luvs_nl[ii]) # Msun / yr
             # print(AVs_med[ii], fl_cor, SFRUV[ii], SFRUV_BETA[ii], SFRUV_UNCOR[ii])
@@ -1946,10 +1947,10 @@ class PLOT(object):
             fs_label = 8
             fd = gsf_dict['sfh']#fits.open(MB.DIR_OUT + 'SFH_' + ID + '.fits')[0].header
             if self.mb.f_dust:
-                label = 'ID: %s\n$z:%.2f$\n$\log M_\mathrm{*}/M_\odot:%.2f$\n$\log M_\mathrm{dust}/M_\odot:%.2f$\n$T_\mathrm{dust}/K:%.1f$\n$\log Z_\mathrm{*}/Z_\odot:%.2f$\n$\log T_\mathrm{*}$/Gyr$:%.2f$\n$A_V$/mag$:%.2f$'\
+                label = 'ID: %s\n$z:%.2f$\n$\\log M_\\mathrm{*}/M_\\odot:%.2f$\n$\\log M_\\mathrm{dust}/M_\\odot:%.2f$\n$T_\\mathrm{dust}/K:%.1f$\n$\\log Z_\\mathrm{*}/Z_\\odot:%.2f$\n$\\log T_\\mathrm{*}$/Gyr$:%.2f$\n$A_V$/mag$:%.2f$'\
                 %(self.mb.ID, zbes, np.log10(float(fd['MSTEL_50'].value)), MD50, TD50, float(fd['Z_MW_50']), np.log10(float(fd['T_MW_50'].value)), float(fd['AV0_50'].value))#, fin_chi2)
             else:
-                label = 'ID: %s\n$z:%.2f$\n$\log M_\mathrm{*}/M_\odot:%.2f$\n$\log Z_\mathrm{*}/Z_\odot:%.2f$\n$\log T_\mathrm{*}$/Gyr$:%.2f$\n$A_V$/mag$:%.2f$'\
+                label = 'ID: %s\n$z:%.2f$\n$\\log M_\\mathrm{*}/M_\\odot:%.2f$\n$\\log Z_\\mathrm{*}/Z_\\odot:%.2f$\n$\\log T_\\mathrm{*}$/Gyr$:%.2f$\n$A_V$/mag$:%.2f$'\
                 %(self.mb.ID, zbes, np.log10(float(fd['MSTEL_50'].value)), float(fd['Z_MW_50']), np.log10(float(fd['T_MW_50'].value)), float(fd['AV0_50'].value))
 
             if self.f_grsm:
@@ -2625,12 +2626,12 @@ class PLOT(object):
                            'MD50':MD50, 'TD50':TD50,
                            }
         if self.mb.f_dust:
-            self.dict_model += {
+            self.dict_model.update({
                 'ytmp_dust':ytmp_dust,
                 'ytmp_dust_full':ytmp_dust_full,
                 'x1_dust_full':x1_dust_full,
                 'model_tot':model_tot,
-            }
+            })
 
         # File writing;
         tree_spec = self.write_files_sed(zbes, ndim_eff, scale, d_scale, percs=percs, nstep_plot=nstep_plot, 
@@ -2742,7 +2743,7 @@ class PLOT(object):
         mmax=300, dust_model=0, DIR_TMP='./templates/', f_label=False, f_bbbox=False, verbose=False, f_silence=True, 
         f_fill=False, f_fancyplot=False, f_Alog=True, dpi=300, f_plot_filter=True, f_plot_resid=False, NRbb_lim=10000,
         f_apply_igm=True, show_noattn=False,
-        lam_b=1350, lam_r=3000,
+        lam_b=1350, lam_r=3000, x1min=4000,
         return_figure=False, percs=[16,50,84], 
         col_dat='r', col_dia='blue',
         lcb = '#4682b4', # line color, blue
@@ -3086,6 +3087,7 @@ class PLOT(object):
         AVs = np.zeros(mmax, dtype=float) # For Fuv(1500-2800)
         _xhis = np.zeros(mmax, dtype=float)
         results_line = None
+        results_line_noatn = None
 
         # From random chain;
         for kk in range(0,mmax,1):
@@ -3239,7 +3241,7 @@ class PLOT(object):
                                               fl_noline=None)#ytmp_nl[kk,:]*scale)
             results_line_noatn = get_line_flux(x1_tot, (ytmp_noatn[kk,:])*scale, zmc, 
                                               lines=self.lines_dict, 
-                                              results=results_line, 
+                                              results=results_line_noatn, 
                                               fl_noline=None)#ytmp_nl[kk,:]*scale)
 
             # Do stuff...
@@ -3259,12 +3261,12 @@ class PLOT(object):
                            'MD50':MD50, 'TD50':TD50,
                            }
         if self.mb.f_dust:
-            self.dict_model += {
+            self.dict_model.update({
                 'ytmp_dust':ytmp_dust,
                 'ytmp_dust_full':ytmp_dust_full,
                 'x1_dust_full':x1_dust_full, 
                 'model_tot':model_tot,
-            }
+            })
 
         # File writing;
         tree_spec = self.write_files_sed(zbes, ndim_eff, scale, d_scale, percs=percs, nstep_plot=nstep_plot, 
@@ -3272,7 +3274,7 @@ class PLOT(object):
                              col_dat=col_dat, col_dia=col_dia,
                              show_noattn=show_noattn, f_fancyplot=f_fancyplot, f_fill=f_fill,
                              f_chind=MB.f_chind, f_exclude=f_exclude, f_plot_filter=f_plot_filter, f_label=f_label, 
-                             verbose=verbose, taumodel=True, line_fluxes=results_line)
+                             verbose=verbose, taumodel=True, line_fluxes=results_line, line_fluxes_noatn=results_line_noatn)
 
         ####################
         ## Save
@@ -3579,6 +3581,10 @@ class PLOT(object):
         """"""
         xbb, fybb, eybb, x_ex, fy_ex, ey_ex = self.mb.dict['xbb'], self.mb.dict['fybb'], self.mb.dict['eybb'], self.mb.dict['x_ex'], self.mb.dict['fy_ex'], self.mb.dict['ey_ex']
 
+        # EW from excess bands; computed only for the non-FIR case below.
+        EW16, EW50, EW84, EW50_er1, EW50_er2, cnt16, cnt50, cnt84, L16, L50, L84 = None, None, None, None, None, None, None, None, None, None, None
+        ew_label = []
+
         if self.mb.f_dust:
             ALLFILT = np.append(SFILT,DFILT)
             lbb, fbb, lfwhm = filconv(ALLFILT, x1_tot, ytmp50, DIR_FILT, fw=True, MB=self.mb, f_regist=False)
@@ -3610,6 +3616,7 @@ class PLOT(object):
             self.axes['ax1'].scatter(lbb[iix][con_sed], fbb[iix][con_sed], lw=0.5, color='none', edgecolor=col_dia, zorder=3, alpha=1.0, marker='d', s=50)
 
             if self.f_plot_resid:
+                axes = self.axes['axes']
                 conbb_hs = (fybb/eybb>SNlim)
                 axes['B'].scatter(lbb[iix][conbb_hs], ((fybb*c/np.square(xbb)/d_scale - fbb)/(eybb*c/np.square(xbb)/d_scale))[iix][conbb_hs], lw=0.5, color='none', edgecolor='r', zorder=3, alpha=1.0, marker='.', s=50)
                 conbb_hs = (fybb/eybb<=SNlim) & (eybb>0)
@@ -3623,7 +3630,7 @@ class PLOT(object):
                 axes['B'].set_xlabel(self.axes['ax1'].get_xlabel())
                 xx = np.arange(axes['B'].get_xlim()[0],axes['B'].get_xlim()[1],100)
                 axes['B'].plot(xx,xx*0,linestyle='--',lw=0.5,color='k')
-                axes['B'].set_ylabel('Residual / $\sigma$')
+                axes['B'].set_ylabel('Residual / $\\sigma$')
                 axes['A'].set_xlabel('')
                 axes['A'].set_xticks(self.axes['ax1'].get_xticks())
                 axes['A'].set_xticklabels('')
@@ -3664,7 +3671,7 @@ class PLOT(object):
                     print('EW050 for', x_ex[ii], 'is %d'%EW50[ii])
                     print('EW084 for', x_ex[ii], 'is %d'%EW84[ii])
                     print('%d_{-%d}^{+%d} , for sed error'%(EW50[ii],EW50[ii]-EW84[ii],EW16[ii]-EW50[ii]))
-                    print('Or, %d\pm{%d} , for flux error'%(EW50[ii],EW50[ii]-EW50_er1[ii]))
+                    print('Or, %d\\pm{%d} , for flux error'%(EW50[ii],EW50[ii]-EW50_er1[ii]))
             except:
                 print('\nEW calculation; Failed.\n')
                 EW16, EW50, EW84, EW50_er1, EW50_er2, cnt16, cnt50, cnt84, L16, L50, L84 = None, None, None, None, None, None, None, None, None, None, None
@@ -3826,8 +3833,8 @@ class PLOT(object):
 
     def update_axis_sed(self, x1min, x1max, ymax, scale, d_scale, wht3, f_plot_filter=False):
         """"""
-        self.axes['ax1'].set_xlabel('Observed wavelength [$\mathrm{\mu m}$]', fontsize=11)
-        self.axes['ax1'].set_ylabel('$f_\lambda$ [$10^{%d}\mathrm{erg}/\mathrm{s}/\mathrm{cm}^{2}/\mathrm{\AA}$]'%(np.log10(scale)),fontsize=11,labelpad=2)
+        self.axes['ax1'].set_xlabel('Observed wavelength [$\\mathrm{\\mu m}$]', fontsize=11)
+        self.axes['ax1'].set_ylabel('$f_\\lambda$ [$10^{%d}\\mathrm{erg}/\\mathrm{s}/\\mathrm{cm}^{2}/\\mathrm{\\AA}$]'%(np.log10(scale)),fontsize=11,labelpad=2)
 
         xticks = [2500, 5000, 10000, 20000, 40000, 80000, x1max]
         xlabels= ['0.25', '0.5', '1', '2', '4', '8', '']

@@ -25,7 +25,9 @@ class Basic_tau(object):
         self.delZ = MB.delZ
         self.TT = MB.tau
         self.delT = MB.deltau            
-        self.LA = MB.ageparam
+        # Age grid in log(Gyr), the same unit as the `AGE` fitting parameters
+        # (MB.ageparam = 10**np.arange(AGEMIN, AGEMAX, DELAGE) is linear).
+        self.LA = np.log10(MB.ageparam)
         self.delLA = MB.delage
         
     def Z2NZ(self, Z, tau, age):

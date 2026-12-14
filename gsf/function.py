@@ -21,8 +21,44 @@ from astropy.cosmology import WMAP9
 from dust_extinction.averages import G03_SMCBar
 from astropy.modeling.polynomial import Chebyshev1D
 from specutils.fitting import continuum 
-from specutils.spectra.spectrum import Spectrum
+try:
+    from specutils.spectra.spectrum import Spectrum
+except ImportError: # specutils < 2.0
+    from specutils.spectra.spectrum1d import Spectrum1D as Spectrum
 from astropy.io import ascii
+
+
+def interp_nearest(x, y, x_new, assume_sorted=False):
+    '''
+    Fast equivalent of
+    ``scipy.interpolate.interp1d(x, y, kind='nearest', fill_value="extrapolate")(x_new)``.
+
+    It reproduces scipy's tie-breaking and edge (extrapolation) behaviour exactly,
+    without the overhead of constructing an interpolator object on every call.
+    '''
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y)
+    if not np.issubdtype(y.dtype, np.inexact):
+        y = y.astype(float)
+    if not assume_sorted:
+        ind = np.argsort(x, kind='mergesort')
+        x = x[ind]
+        y = y[ind]
+    x_bds = x / 2.0
+    x_bds = x_bds[1:] + x_bds[:-1]
+    idx = np.searchsorted(x_bds, x_new, side='left')
+    idx = np.clip(idx, 0, len(x)-1)
+    return y[idx]
+
+
+def nanpercentile_fast(a, q, axis=None, **kwargs):
+    '''
+    ``np.nanpercentile``, but uses the (much faster) ``np.percentile`` when the input has no NaN.
+    '''
+    a = np.asarray(a)
+    if a.dtype.kind == 'f' and not np.isnan(a).any():
+        return np.percentile(a, q, axis=axis, **kwargs)
+    return np.nanpercentile(a, q, axis=axis, **kwargs)
 
 
 ################
@@ -105,10 +141,6 @@ def get_line_flux(wl_obs, fl_obs, z_obs, ndata=10, delta_lam=15,
             plt.yscale('log')
             plt.show()
             print(key, _fluxdens, _cont, _flux, delta_lam_model)
-            hoge
-
-    if plot:
-        hoge
 
     return results
 
@@ -177,6 +209,8 @@ def get_property_table(file_out=None, dir_gsf_output='./gsf_output/', is_latex=F
     # New file;
     # print('%s/gsf_%s.tex'%(dir_out,key_drop))
     # fw = open('%s/gsf_%s.tex'%(dir_out,key_drop),'w')
+    if is_latex:
+        raise NotImplementedError('`is_latex=True` is not supported in this version.')
     if file_out is None:
         file_out = './gsf_properties.txt'
     fw_asc = open(file_out,'w')
@@ -228,7 +262,7 @@ def get_property_table(file_out=None, dir_gsf_output='./gsf_output/', is_latex=F
             if is_latex:
                 z_str = '$%.1f_{-%.1f}^{+%.1f}$'%(fd_pz['z50'][ii], fd_pz['z50'][ii]-fd_pz['z16'][ii], fd_pz['z84'][ii]-fd_pz['z50'][ii])
 
-                fw.write('%s-%s & %s & %s & $%.1f\pm%.1f$ & %s & $%.1f_{-%.1f}^{+%.1f}$ & $%.1f_{-%.1f}^{+%.1f}$ & $%.1f_{-%.1f}^{+%.1f}$ & $%.1f_{-%.1f}^{+%.1f}$\\\\\n'\
+                fw.write('%s-%s & %s & %s & $%.1f\\pm%.1f$ & %s & $%.1f_{-%.1f}^{+%.1f}$ & $%.1f_{-%.1f}^{+%.1f}$ & $%.1f_{-%.1f}^{+%.1f}$ & $%.1f_{-%.1f}^{+%.1f}$\\\\\n'\
                     %(fid_new, idmas, radec[0], radec[1], muv, emuv, \
                     z_str, \
                     fd_gsf['MUV50'], fd_gsf['MUV16']-fd_gsf['MUV50'], fd_gsf['MUV50']-fd_gsf['MUV84'], \
@@ -306,7 +340,7 @@ def get_sed_plot(file, ax=None, unit='uJy', show_bb=True, show_obs=True,
     fd_obs = fd['sed']['OBS']
 
     if kwargs_plt['label'] == None:
-        kwargs_plt['label'] = '$z=%.2f (\chi^2=%.2f)$'%(float(fd['sed']['REDSHIFT']),float(fd['sed']['CHI2']))
+        kwargs_plt['label'] = '$z=%.2f (\\chi^2=%.2f)$'%(float(fd['sed']['REDSHIFT']),float(fd['sed']['CHI2']))
 
     if show_flam:
         fd_model_show = fnutolam(fd_model['wave'], fd_model['fnu_50'], m0set=23.9)
@@ -346,7 +380,7 @@ def get_sed_plot(file, ax=None, unit='uJy', show_bb=True, show_obs=True,
         ax.set_ylim(ymin, ymax)
 
     ax.set_ylabel('$f_\\nu$ [%s]'%unit)
-    ax.set_xlabel('Wavelength [$\mathrm{\AA}$]')
+    ax.set_xlabel('Wavelength [$\\mathrm{\\AA}$]')
     ax.legend(loc=2, fontsize=fs_leg)
 
     return ax
@@ -376,7 +410,7 @@ def get_ews_model(fd_gsf, wl_b, wl_r, wl_cont_b_b, wl_cont_b_r, wl_cont_r_b, wl_
         m0set = 8.9 + 2.5*np.log10(10**9) #31.4
     else:
         print('Warning: unknown unit for flux density, using uJy')
-        error
+        m0set = 8.9 + 2.5*np.log10(10**6)
         
     for ii in range(len(percs)):
         flux_model = fd_gsf['sed']['MODEL']['%s_%d'%(flux_key, percs[ii])].value
@@ -877,9 +911,11 @@ def get_leastsq(MB, ZZtmp, fneld, age, fit_params, residual, fy, ey, wht, ID0,
         if chidef==None:
             chidef = fitc[1]
             out = out_tmp
+            Zbest = ZZ
         elif fitc[1]<chidef:
             chidef = fitc[1]
             out = out_tmp
+            Zbest = ZZ
 
     fwz.close()
 
@@ -1484,6 +1520,9 @@ def dust_kc(lm, fl, Av, nr, Rv=4.05, gamma=0, lmlimu=3.115, lmv=5000/10000, f_Al
         return fl_cor, lmmc*10000., nrd
 
 
+_DUST_CALZ_CACHE = {}
+
+
 def dust_calz(lm, fl, Av:float, nr, Rv:float = 4.05, lmlimu:float = 3.115, f_Alam:bool = False):
     '''
     Parameters
@@ -1501,31 +1540,38 @@ def dust_calz(lm, fl, Av:float, nr, Rv:float = 4.05, lmlimu:float = 3.115, f_Ala
     lmlimu : float
         Upper limit. 2.2 in Calz+00
     '''
-    Kl = lm[:]*0 #np.zeros(len(lm), dtype='float')
-    nrd = lm[:]*0 #np.zeros(len(lm), dtype='float')
-    lmmc = lm[:]*0 #np.zeros(len(lm), dtype='float')
-    flc = lm[:]*0 #np.zeros(len(lm), dtype='float')
-
+    lm = np.asarray(lm)
+    out_dtype = (lm[:1]*0).dtype
     lmm = lm/10000. # in micron
-    con1 = (lmm<=0.63)
-    con2 = (lmm>0.63)  & (lmm<=lmlimu)
-    con3 = (lmm>lmlimu)
 
-    Kl[con1] = (2.659 * (-2.156 + 1.509/lmm[con1] - 0.198/lmm[con1]**2 + 0.011/lmm[con1]**3) + Rv)
-    Kl[con2] = (2.659 * (-1.857 + 1.040/lmm[con2]) + Rv)
-    Kl[con3] = (2.659 * (-1.857 + 1.040/lmlimu + lmm[con3] * 0) + Rv)
+    # The curve depends only on wavelength; reuse it when called again on the same grid
+    # (e.g. every likelihood call when redshift is fixed).
+    cache = _DUST_CALZ_CACHE
+    if cache.get('key') == (Rv, lmlimu, out_dtype) and np.array_equal(cache['lm'], lm, equal_nan=True):
+        Kl, valid, zero, all_valid = cache['Kl'], cache['valid'], cache['zero'], cache['all_valid']
+    else:
+        con1 = (lmm<=0.63)
+        con2 = (lmm>0.63)  & (lmm<=lmlimu)
+        con3 = (lmm>lmlimu)
+        valid = con1 | con2 | con3 # i.e. not NaN
 
-    nrd[con1] = nr[con1]
-    nrd[con2] = nr[con2]
-    nrd[con3] = nr[con3]
+        with np.errstate(divide='ignore', invalid='ignore', over='ignore'):
+            K1 = (2.659 * (-2.156 + 1.509/lmm - 0.198/lmm**2 + 0.011/lmm**3) + Rv)
+            K2 = (2.659 * (-1.857 + 1.040/lmm) + Rv)
+            K3 = (2.659 * (-1.857 + 1.040/lmlimu + lmm * 0) + Rv)
+        zero = lm*0 # NaN where lm is NaN, as in the original implementation.
+        Kl = np.where(con1, K1, np.where(con2, K2, np.where(con3, K3, zero))).astype(out_dtype, copy=False)
+        all_valid = bool(valid.all())
+        cache.update({'key':(Rv, lmlimu, out_dtype), 'lm':lm.copy(), 'Kl':Kl, 'valid':valid, 'zero':zero, 'all_valid':all_valid})
 
-    lmmc[con1] = lmm[con1]
-    lmmc[con2] = lmm[con2]
-    lmmc[con3] = lmm[con3]
-
-    flc[con1] = fl[con1]
-    flc[con2] = fl[con2]
-    flc[con3] = fl[con3]
+    if all_valid:
+        nrd = np.asarray(nr).astype(out_dtype)
+        lmmc = lmm
+        flc = np.asarray(fl).astype(out_dtype)
+    else:
+        nrd = np.where(valid, nr, zero).astype(out_dtype)
+        lmmc = np.where(valid, lmm, zero).astype(out_dtype)
+        flc = np.where(valid, fl, zero).astype(out_dtype)
 
     Alam = Kl * Av / Rv
     fl_cor = flc[:] * 10**(-0.4*Alam[:])
@@ -1882,8 +1928,7 @@ def filconv(band0, l0, f0, DIR, fw=False, f_regist=True, MB=None, has_unit=False
 
             if delw > np.nanmin(np.diff(ffil)):
                 lfil_new = np.arange(lmin,lmax,delw)
-                fint = interpolate.interp1d(lfil, ffil, kind='nearest', fill_value="extrapolate")
-                ffil = fint(lfil_new)
+                ffil = interp_nearest(lfil, ffil, lfil_new)
                 lfil = lfil_new
 
             lfil_lib['%s'%str(band0[ii])] = lfil
@@ -1895,14 +1940,14 @@ def filconv(band0, l0, f0, DIR, fw=False, f_regist=True, MB=None, has_unit=False
             lfil_lib['%s_lcen'%str(band0[ii])] = lcen[ii]
 
         con = (l0>lmin) & (l0<lmax) #& (f0>0)
-        if len(l0[con])>1:
-            fint = interp1d(lfil, ffil, kind='nearest', fill_value="extrapolate")
-            filt_int = fint(l0[con])
+        l0_con = l0[con]
+        if len(l0_con)>1:
+            filt_int = interp_nearest(lfil, ffil, l0_con)
 
             # This does not work sometimes;
             #delS = l0[con][1]-l0[con][0]
-            I1 = np.sum(f0[con]/l0[con]**2*c*filt_int*l0[con])
-            I2 = np.sum(filt_int/l0[con])
+            I1 = np.sum(f0[con]/l0_con**2*c*filt_int*l0_con)
+            I2 = np.sum(filt_int/l0_con)
             if I2>0:
                 fnu[ii] = I1/I2/c
             else:
@@ -2242,7 +2287,7 @@ def calc_Dn4(x0, y0, z0,
 
 
 def gaus(x,a,x0,sigma):
-    return a*exp(-(x-x0)**2/(2*sigma**2))
+    return a*np.exp(-(x-x0)**2/(2*sigma**2))
 
 
 def detect_line(xcont, ycont, wycont, zgal):

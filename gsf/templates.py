@@ -332,8 +332,8 @@ def load_data(MB, ncolbb=10000):
                 msg = 'Could not find flux inputs for filter %s in the input BB catalog! Exiting.'%(SFILT[ii])
                 print_err(msg, exit=True)
 
-            fbb[ii] = fd0['F%s'%(SFILT[ii])][ii0]
-            ebb[ii] = fd0['E%s'%(SFILT[ii])][ii0]
+            fbb[ii] = fd0['F%s'%(SFILT[ii])][ii0[0][0]]
+            ebb[ii] = fd0['E%s'%(SFILT[ii])][ii0[0][0]]
 
     elif CAT_BB_IND: # if individual photometric catalog; made in get_sdss.py
         unit = 'nu'
@@ -381,7 +381,7 @@ def load_data(MB, ncolbb=10000):
 
             ii0 = np.where(id0[:]==MB.ID)
             try:
-                id = fd0[key_id][ii0]
+                id = fdd[key_id][ii0]
             except:
                 msg = 'Could not find the column for [ID: %s] in the input BB catalog! Exiting.'%(MB.ID)
                 print_err(msg, exit=True)
@@ -391,8 +391,8 @@ def load_data(MB, ncolbb=10000):
         fbb_d = np.zeros(len(DFILT), dtype=float)
         ebb_d = np.zeros(len(DFILT), dtype=float)
         for ii in range(len(DFILT)):
-            fbb_d[ii] = fdd['F%s'%(DFILT[ii])][ii0]
-            ebb_d[ii] = fdd['E%s'%(DFILT[ii])][ii0]
+            fbb_d[ii] = fdd['F%s'%(DFILT[ii])][ii0[0][0]]
+            ebb_d[ii] = fdd['E%s'%(DFILT[ii])][ii0[0][0]]
     else:
         fbb_d = None
         ebb_d = None
@@ -767,6 +767,9 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
 
                             else:
                                 # A stupid simple model;
+                                if zz == 0 and np.nanmax(np.abs(MB.AGNTAUs)) > 5:
+                                    MB.logger.warning('AGN is modeled as a power law, f ~ lambda^AGNTAU, but AGNTAU spans [%.1f:%.1f]. '%(np.min(MB.AGNTAUs), np.max(MB.AGNTAUs))+\
+                                        'Set AGNTAUMIN/AGNTAUMAX to power-law slopes (e.g. -3 to 3); the defaults (5 to 15) are FSPS optical depths.')
                                 wave_cut_agn = 0
                                 for uu in range(len(MB.AGNTAUs)):
                                     flux_agn_stp = lm0_orig ** (MB.AGNTAUs[uu]) / 1e4 #
@@ -1036,9 +1039,11 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
                 BT_nu_cmb = (2.0 * hp * (nurest)**3. * c**(-2.) / (np.exp(hp*(nurest)/(kb * Tcmb)) - 1.0))
 
                 # J s * (Hz)3 * (AA/s)^-2 = 1e+7 erg * (AA)-2 /s
-                denom = BT_nu + BT_nu_cmb
+                # Flux is measured against the CMB background: B(T_dust) - B(T_CMB) (e.g., da Cunha et al. 2013).
+                denom = BT_nu - BT_nu_cmb
 
-                fnu_d = (1+MB.zgal) / (DL*MB.Mpc_cm)**2 * (kappa * denom)
+                # DL is already in cm;
+                fnu_d = (1+MB.zgal) / DL**2 * (kappa * denom)
                 # 1/cm2 * cm2/g * (1e+7 erg * (AA)-2 / s) = 1e7 erg /s / g / AA / AA
                 fnu_d *= 1e7 * 1e16 # erg /s / g / cm2
                 fnu_d *= 1.989e+33 # erg /s / Msun / cm2
@@ -1233,7 +1238,6 @@ def plot_all_templates(MB, af, show_parameters=True):
         plt.yscale('log')
         plt.legend(loc=0)
         plt.show()
-        hge
 
         for nlogU, logUtmp in enumerate(MB.logUs):                
             flux = af['spec']['fspec_nebular_Z%d'%zz+'_logU%d'%nlogU]
@@ -1420,9 +1424,9 @@ def get_LSF(inputs, DIR_EXTR, ID, lm, wave_repr=4000, c=3e18,
     lists_morp = ['moffat', 'gauss', 'jwst-prism', 'nirspec_g140m', 'nirspec_g140h', 'nirspec_g235m', 'nirspec_g235h', 'nirspec_g395m', 'nirspec_g395h']
     Amp = 0
     f_morp = False
-    morp = inputs['MORP']
-    if inputs['MORP'] in lists_morp:
-        if inputs['MORP'] in lists_morp[:2]:
+    morp = inputs.get('MORP', None)
+    if morp in lists_morp:
+        if morp in lists_morp[:2]:
             try:
                 mor_file = inputs['MORP_FILE'].replace('$ID','%s'%(ID))
                 fm = ascii.read(DIR_EXTR + mor_file)
@@ -1474,7 +1478,10 @@ def get_LSF(inputs, DIR_EXTR, ID, lm, wave_repr=4000, c=3e18,
             print('No convolution is applied to templates.')
 
         xMof = np.arange(-5, 5.1, .1) # dimension must be even.
-        if inputs['MORP'] == 'moffat' and Amp>0 and alp>0:
+        if sig_conv <= 0:
+            # Template resolution is already broader; no convolution.
+            LSF = []
+        elif inputs['MORP'] == 'moffat' and Amp>0 and alp>0:
             LSF = moffat(xMof, Amp, 0, np.sqrt(gamma**2-sig_temp_pix**2), alp)
             print('Template convolution with Moffat.')
         elif inputs['MORP'] == 'gauss':
@@ -1506,7 +1513,11 @@ def get_LSF(inputs, DIR_EXTR, ID, lm, wave_repr=4000, c=3e18,
             pass
         xMof = np.arange(-5, 5.1, .1) # dimension must be even.
         Amp = 1.
-        LSF = gauss(xMof, Amp, sig_conv)
+        if sig_conv > 0:
+            LSF = gauss(xMof, Amp, sig_conv)
+        else:
+            # A zero-width kernel is undefined (0/0); no convolution is needed.
+            LSF = []
 
     return LSF
 

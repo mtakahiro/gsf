@@ -259,22 +259,9 @@ def run_gsf_all(parfile, fplt, cornerplot=True, f_plot_chain=True, f_Alog=True, 
                 f_fancyplot=f_fancyplot, f_plot_resid=f_plot_resid, scale=scale, f_plot_filter=f_plot_filter)
 
     if fplt == 6:
-        # Use the final redshift;
-        hd_sum = fits.open(os.path.join(MB.DIR_OUT, 'summary_%s.fits'%MB.ID))[0].header
-        MB.zgal = hd_sum['ZMC']
-        
-        if not MB.ztemplate:
-            if MB.SFH_FORM == -99:
-                flag_suc = make_templates(MB, tau_lim=tau_lim, nthin=nthin, delwave=delwave)
-            else:
-                flag_suc = make_templates(MB, tau_lim=tau_lim, nthin=nthin, delwave=delwave)
-
-        if MB.SFH_FORM == -99:
-            from .plot_sed import plot_corner_physparam_summary
-            plot_corner_physparam_summary(MB, mmax=mmax_param)
-        else:
-            #from .plot_sed_logA import plot_corner_physparam_summary_tau as plot_corner_physparam_summary
-            print('One for Tau model is TBD...')
+        # The physical-parameter corner plot (plot_sed.plot_corner_physparam_summary)
+        # was removed from the package; see `gsf_corner_<ID>.png` from the fitting step instead.
+        MB.logger.warning('`fplt=6` (physical-parameter corner plot) is no longer available.')
 
     return MB
 
