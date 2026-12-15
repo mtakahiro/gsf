@@ -217,15 +217,17 @@ def get_property_table(file_out=None, dir_gsf_output='./gsf_output/', is_latex=F
         file_out = './gsf_properties.txt'
     fw_asc = open(file_out,'w')
 
-    files_gsf_params = glob.glob('%s/gsf_params_*.asdf'%(dir_gsf_output))
+    # One output file per object, gsf_<ID>.asdf (files of earlier versions, e.g. gsf_params_<ID>.asdf, are skipped).
+    old_prefixes = ('gsf_params_', 'gsf_chain_', 'gsf_spec_', 'gsf_sfh_')
+    files_gsf = sorted(f for f in glob.glob('%s/gsf_*.asdf'%(dir_gsf_output))
+                       if not os.path.basename(f).startswith(old_prefixes))
 
     ids_str = ''
     ntot = 0
     header = True
-    for ii, file_gsf_params in enumerate(files_gsf_params):
+    for ii, file_gsf in enumerate(files_gsf):
 
-        idobj = file_gsf_params.split('/')[-1].replace('gsf_params_','').replace('.asdf','')
-        file_gsf = '%s/gsf_%s.asdf'%(dir_gsf_output, idobj)
+        idobj = os.path.basename(file_gsf)[len('gsf_'):-len('.asdf')]
 
         if os.path.exists(file_gsf):
             # gsf;
@@ -866,6 +868,10 @@ def loadcpkl(cpklfile):
     return data
 
 
+# lmfit methods that search the whole parameter range (see get_leastsq).
+_GLOBAL_MINIMIZERS = ('differential_evolution', 'basinhopping', 'ampgo', 'shgo', 'dual_annealing', 'brute')
+
+
 def get_leastsq(MB, ZZtmp, fneld, age, fit_params, residual, fy, ey, wht, ID0, 
     chidef=None, Zbest=0, f_keep=False, f_only_spec=False):
     '''
@@ -895,10 +901,21 @@ def get_leastsq(MB, ZZtmp, fneld, age, fit_params, residual, fy, ey, wht, ID0,
     if MB.has_ZFIX:
         ZZtmp = [MB.ZFIX]
 
+    # A global minimizer searches the whole parameter range, metallicity included when it is free,
+    # without using the starting values; one run is enough. INIT_ZLOOP 1 restores one run per
+    # metallicity of the grid (the default for local minimizers, which cannot move between grid values).
+    single = False
+    zfree = any(fit_params[k].vary for k in fit_params if k[:1] == 'Z' and k[1:].isdigit())
+    if str(fit_name).lower() in _GLOBAL_MINIMIZERS and zfree and len(ZZtmp) > 1 and not getattr(MB, 'init_zloop', False):
+        ZZtmp = [ZZtmp[0]]
+        single = True
+
     import time as _time
     nZ = len(ZZtmp)
     if nZ > 1:
         _logger.info('Initial fit at %d metallicities (%s)...'%(nZ, fit_name))
+    elif single:
+        _logger.info('Initial fit (%s, metallicity free)...'%(fit_name))
     for zz in range(len(ZZtmp)):
         ZZ = ZZtmp[zz]
         _t0 = _time.perf_counter()
@@ -932,6 +949,10 @@ def get_leastsq(MB, ZZtmp, fneld, age, fit_params, residual, fy, ey, wht, ID0,
                 fwz.write(' %.5f'%(ZZ_tmp[aa]))
 
         fwz.write('\n')
+        if single:
+            # Metallicity was a free parameter: report the grid value the model used.
+            zall = np.asarray(MB.Zall, dtype=float)
+            ZZ = float(zall[np.argmin(np.abs(zall - out_tmp.params['Z0'].value))])
         if chidef==None:
             chidef = fitc[1]
             out = out_tmp

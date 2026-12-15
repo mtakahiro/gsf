@@ -371,13 +371,9 @@ def get_param(self, res, fitc, tcalc=1., burnin=-1, gof=None):
     col01.append(col50)
     tree_main['logf'] = logf[:]
 
-    colms = fits.ColDefs(col01)
-    dathdu = fits.BinTableHDU.from_columns(colms)
-    hdu = fits.HDUList([prihdu, dathdu])
-    hdu.writeto(self.DIR_OUT + 'gsf_params_' + ID0 + '.fits', overwrite=True)
-
-    # Values only (the FITS comments are dropped), except tcalc, which was always stored with its comment.
-    meta_asdf = {key: (val[0] if isinstance(val, tuple) and key != 'tcalc' else val) for key, val in tree_meta.items()}
-    tree = {'meta':meta_asdf,'main':tree_main}
-    af = asdf.AsdfFile(tree)
-    af.write_to(os.path.join(self.DIR_OUT, 'gsf_params_' + ID0 + '.asdf'), all_array_compression='zlib')
+    # Into the output file gsf_<ID>.asdf (section 'params'): values, with the comments kept apart.
+    from .output import update_output
+    meta_asdf = {key: (val[0] if isinstance(val, tuple) else val) for key, val in tree_meta.items()}
+    comments = {key: val[1] for key, val in tree_meta.items() if isinstance(val, tuple)}
+    update_output(self.DIR_OUT, ID0, {'params': {'meta': meta_asdf, 'comments': comments,
+        'main': {k: np.asarray(v) for k, v in tree_main.items()}}})

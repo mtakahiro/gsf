@@ -25,7 +25,7 @@ Fitting (execution flag 2)
      prior and ``AVPRIOR_SIGMA`` enter through the prior transform; the SFH prior (``NORDER_SFH_PRIOR``) and
      ``NEBULAE_PRIOR`` stay in the likelihood. The run stops when the remaining log-evidence is below ``DLOGZ``
      (or at ``NEST_MAXCALL`` likelihood calls, with a warning). The log-evidence and its error are written to
-     the ``gsf_params`` header (``LOGZ``, ``LOGZERR``), e.g. to compare models with and without AGN. With the
+     ``params/meta`` of ``gsf_<ID>.asdf`` (``LOGZ``, ``LOGZERR``), e.g. to compare models with and without AGN. With the
      SFH or nebular prior on, ``LOGZ`` is offset by a constant, so compare it only between runs with the same
      priors.
 

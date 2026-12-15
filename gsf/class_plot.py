@@ -1,6 +1,7 @@
 import numpy as np
 import logging
 _logger = logging.getLogger('gsf.plot')
+from .output import read_params, read_chain, update_output
 
 
 def _legend_if_labeled(ax, **kwargs):
@@ -438,8 +439,7 @@ class PLOT(object):
         ###########################
         self.open_result_file()
 
-        file = self.mb.DIR_OUT + 'gsf_params_' + self.mb.ID + '.fits'
-        hdul = _read_fits(file)
+        hdul = read_params(self.mb.DIR_OUT, self.mb.ID)
 
         Asum = 0
         A50 = np.arange(len(age), dtype=float)
@@ -456,23 +456,11 @@ class PLOT(object):
         ##############################
         # Load Pickle
         ##############################
-        samplepath = MB.DIR_OUT 
-        use_pickl = False
-        use_pickl = True
-        if use_pickl:
-            pfile = 'gsf_chain_' + ID + '.cpkl'
-            data = loadcpkl(os.path.join(samplepath+'/'+pfile))
-        else:
-            pfile = 'gsf_chain_' + ID + '.asdf'
-            data = _read_asdf_tree(os.path.join(samplepath+'/'+pfile))
-
         try:
-            if use_pickl:
-                samples = data['chain'][:]
-            else:
-                samples = data['chain']
-        except:
-            msg = 'Could not read the chain from the cpkl file.'
+            data = read_chain(MB.DIR_OUT, ID)
+            samples = data['chain'][:]
+        except Exception:
+            msg = 'Could not read the posterior samples (gsf_%s.asdf).'%ID
             print_err(msg, exit=False)
             return -1
 
@@ -855,8 +843,7 @@ class PLOT(object):
         ###########################
         self.open_result_file()
 
-        file = self.mb.DIR_OUT + 'gsf_params_' + self.mb.ID + '.fits'
-        hdul = _read_fits(file)
+        hdul = read_params(self.mb.DIR_OUT, self.mb.ID)
         Asum = 0
         A50 = np.arange(len(self.mb.age), dtype=float)
         for aa in range(len(A50)):
@@ -874,14 +861,11 @@ class PLOT(object):
         ##############################
         # Load Pickle
         ##############################
-        samplepath = self.mb.DIR_OUT 
-        pfile = 'gsf_chain_' + self.mb.ID + '.cpkl'
-
-        data = loadcpkl(os.path.join(samplepath+'/'+pfile))
         try:
+            data = read_chain(self.mb.DIR_OUT, self.mb.ID)
             samples = data['chain'][:]
-        except:
-            msg = 'Could not read the chain from the cpkl file.'
+        except Exception:
+            msg = 'Could not read the posterior samples (gsf_%s.asdf).'%self.mb.ID
             print_err(msg, exit=False)
             return -1
 
@@ -1155,8 +1139,7 @@ class PLOT(object):
 
     def open_result_file(self):
         ''''''
-        file = self.mb.DIR_OUT + 'gsf_params_' + self.mb.ID + '.fits'
-        hdul = _read_fits(file)
+        hdul = read_params(self.mb.DIR_OUT, self.mb.ID)
         try:
             self.zbes = hdul[0].header['zmc']
         except:
@@ -2107,8 +2090,7 @@ class PLOT(object):
         ###########################
         # Open result file
         ###########################
-        file = MB.DIR_OUT + 'gsf_params_' + ID + '.fits'
-        hdul = _read_fits(file)
+        hdul = read_params(MB.DIR_OUT, ID)
         self._hdul = hdul
         
         ndim_eff = hdul[0].header['NDIM']
@@ -2825,8 +2807,7 @@ class PLOT(object):
         ###########################
         # Open result file
         ###########################
-        file = self.mb.DIR_OUT + 'gsf_params_' + self.mb.ID + '.fits'
-        hdul = _read_fits(file) 
+        hdul = read_params(self.mb.DIR_OUT, self.mb.ID) 
         self._hdul = hdul
         
         ndim_eff = hdul[0].header['NDIM']
@@ -3512,12 +3493,8 @@ class PLOT(object):
 
     @staticmethod
     def read_mcmc_chain(ID, samplepath='', use_pickl=True):
-        if use_pickl:
-            pfile = 'gsf_chain_' + ID + '.cpkl'
-            data = loadcpkl(os.path.join(samplepath+'/'+pfile))
-        else:
-            pfile = 'gsf_chain_' + ID + '.asdf'
-            data = _read_asdf_tree(os.path.join(samplepath+'/'+pfile))
+        '''Posterior samples of `ID` from `samplepath` (`use_pickl` is ignored; kept for compatibility).'''
+        data = read_chain(samplepath, ID)
 
         try:
             ndim   = data['ndim']     # By default, use ndim and burnin values contained in the cpkl file, if present.
@@ -3781,8 +3758,8 @@ class PLOT(object):
             for perc in percs:
                 gsf_dict['primary_params']['%s_%dMYR_%d'%(key, tsets_SFR[t]*1e3, perc)] = gsf_dict['sfh']['%s_%dMYR_%d'%(key, tsets_SFR[t]*1e3, perc)]
 
-        af = asdf.AsdfFile(gsf_dict)
-        af.write_to(os.path.join(self.mb.DIR_OUT, 'gsf_%s.asdf'%(self.mb.ID)), all_array_compression='zlib')
+        # Into the output file, next to the fit results (params, chain, zprob) written by the fitting step.
+        update_output(self.mb.DIR_OUT, self.mb.ID, gsf_dict)
         return gsf_dict
 
 
