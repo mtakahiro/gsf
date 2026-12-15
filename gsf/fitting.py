@@ -2206,6 +2206,9 @@ class Mainbody(GsfBase):
                 kwargs_emcs = {'f_val':True, 'out':out, 'lnpreject':-np.inf, 'f_chind':f_chind, 
                     'f_prior_sfh':f_prior_sfh, 'norder_sfh_prior':norder_sfh_prior, 'SNlim':self.SNlim, 'NRbb_lim':self.NRbb_lim}
                 args_emcs = (out.params, self.dict['fy'], self.dict['ey'], self.dict['wht2'], self.dict['NR'], self.f_dust)
+                # While sampling, a changing zmc may use the redshift nodes of the model (see
+                # _ModelProjection._bb_moments_flux). Set before the pool, so that workers inherit it.
+                self.fnc.ztab_active = True
                 pool, lnprob_fn, args_fn, kwargs_fn = self._get_pool(ncpu, class_post.lnprob_emcee, args_emcs, kwargs_emcs)
 
                 if self.f_zeus:
@@ -2286,6 +2289,7 @@ class Mainbody(GsfBase):
                 if pool is not None:
                     pool.close()
                     pool.join()
+                self.fnc.ztab_active = False
 
                 flat_samples = sampler.get_chain(discard=nburn, thin=10, flat=True)
 

@@ -895,8 +895,13 @@ def get_leastsq(MB, ZZtmp, fneld, age, fit_params, residual, fy, ey, wht, ID0,
     if MB.has_ZFIX:
         ZZtmp = [MB.ZFIX]
 
+    import time as _time
+    nZ = len(ZZtmp)
+    if nZ > 1:
+        _logger.info('Initial fit at %d metallicities (%s)...'%(nZ, fit_name))
     for zz in range(len(ZZtmp)):
         ZZ = ZZtmp[zz]
+        _t0 = _time.perf_counter()
         for aa in range(MB.npeak):
             if MB.ZEVOL == 1 or aa == 0:
                 fit_params['Z'+str(aa)].value = ZZ
@@ -910,6 +915,8 @@ def get_leastsq(MB, ZZtmp, fneld, age, fit_params, residual, fy, ey, wht, ID0,
         fitc = [csq, rcsq] # Chi2, Reduced-chi2
 
         fwz.write('%s %.2f %.5f'%(ID0, ZZ, fitc[1]))
+        if nZ > 1:
+            _logger.info('  log Z/Zsun = %5.2f (%d/%d): chi2/nu = %.2f (%.1f s)'%(ZZ, zz + 1, nZ, fitc[1], _time.perf_counter() - _t0))
 
         AA_tmp = np.zeros(MB.npeak, dtype='float')
         ZZ_tmp = np.zeros(MB.npeak, dtype='float')

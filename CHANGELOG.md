@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Speed
+The model of v2.1.1 (IGM and dust averaged over each filter) integrated the full-resolution spectrum over
+every filter at each likelihood call, which made fits 10-40x slower than in v2.1.0. The same model is now
+computed much faster:
+- With a fixed redshift (the initial fit at each metallicity, `F_ZMC 0`, and between redshift steps of a
+  minimizer), the broadband fluxes come from small precomputed matrices: the dust curve is expanded in a
+  series in Av around each filter, cut at a relative accuracy of 1e-14, so the result equals the direct
+  integration. A likelihood call takes about the same time as in v2.1.0.
+- While emcee/zeus sample the redshift, the broadband fluxes are interpolated between redshift nodes
+  0.001 apart, made where the walkers go; relative difference from the direct integration ~1e-5 or less
+  (posteriors unchanged within sampling noise). `_ModelProjection.ZTAB_DZ = None` turns this off.
+- Template sums use one matrix product over contiguous columns; dust curves are computed once per wavelength
+  grid; the IGM is evaluated only blueward of Lyman alpha.
+- On the bundled example (1000 steps, redshift free), a fit takes 29 s, compared with 199 s with v2.1.1 and
+  36 s with v2.1.0. Per likelihood call at fixed redshift: 0.08 ms (v2.1.1: 4.4 ms; v2.1.0: 0.05 ms).
+- The initial fit prints one line per metallicity (chi2/nu and time), so a long grid no longer looks stalled.
+
 ### Command-line output
 - A run prints about twenty short lines: the gsf version, input file and target, one line per stage
   (templates, initial fit, redshift, sampling, timing) and where the results went. Details that used to
