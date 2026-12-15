@@ -126,6 +126,7 @@ class Mainbody(GsfBase):
         flag_input = self.update_input(inputs, idman=idman, zman=zman, zman_min=zman_min, zman_max=zman_max)
         self.NRbb_lim = NRbb_lim
         self.ztemplate = False
+        self.ztemplate_z = None
         # self.z_prior = None
         # self.p_prior = None
         self.imf_str = None

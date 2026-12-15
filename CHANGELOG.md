@@ -28,6 +28,11 @@ All notable changes to this project will be documented in this file.
 - The same code is shared by `Func` and `Func_tau`, including `get_template_single` (used for the plots), which
   now also takes the broadband fluxes from the full-resolution spectrum at the given redshift.
 
+### Fixed
+- With free redshift and plotting in the same run (`fplt` 1), the plots used the templates of the fit (at the
+  input `ZMC`) as if they were at the best-fit redshift, because templates were not remade once made in the
+  session. They are now remade whenever the redshift differs (`MB.ztemplate_z`).
+
 ### Added
 - The header of `gsf_params_<ID>` gives the goodness of fit of the posterior-median model, with the likelihood
   of the fit: `CHI2` (detections), `CHI2_ND` (non-detections), `NDET`, `NND`, `DOF`, `CHI2NU`, `LNLIKE` and
