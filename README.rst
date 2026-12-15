@@ -1,5 +1,6 @@
+====
 gsf
-~~~
+====
 
 .. image:: https://github.com/mtakahiro/gsf/actions/workflows/tests.yml/badge.svg
    :target: https://github.com/mtakahiro/gsf/actions/workflows/tests.yml
@@ -9,145 +10,131 @@ gsf
    :target: https://pypi.org/project/gsf/
    :alt: PyPI
 
-**gsf** is a flexible SED-fitting code for galaxies, with non-parametric star formation and
-metallicity histories.
+.. image:: https://img.shields.io/badge/license-MIT-blue.svg
+   :target: https://github.com/mtakahiro/gsf/blob/master/LICENSE
+   :alt: MIT license
 
-- Used in `Morishita et al. (2018) <http://adsabs.harvard.edu/abs/2018ApJ...856L...4M>`__ and `Morishita et al. (2019) <https://ui.adsabs.harvard.edu/abs/2019ApJ...877..141M/abstract>`__.
-- Uses FSPS templates (generated within the code with python-fsps) or BPASS templates.
-- Originally designed for HST grism data; it now fits broadband photometry, grism and slit spectra, and JWST/NIRSpec
-  prism spectra, optionally with nebular emission, AGN, and far-IR dust emission.
+**gsf** is a Python code that fits the spectral energy distributions (SEDs) of galaxies with flexible,
+non-parametric star formation and metallicity histories, and samples the posterior of their physical
+properties with MCMC.
 
+It was built for HST grism spectra (`Morishita et al. 2018 <http://adsabs.harvard.edu/abs/2018ApJ...856L...4M>`__,
+`2019 <https://ui.adsabs.harvard.edu/abs/2019ApJ...877..141M/abstract>`__) and now fits broadband photometry,
+grism and slit spectra, and JWST/NIRSpec prism spectra.
 
-*Why do I need gsf?*
-~~~~~~~~~~~~~~~~~~~~
+.. image:: https://raw.githubusercontent.com/mtakahiro/gsf/master/sample.png
+   :alt: Example gsf output: SED fit, star formation and metallicity histories, and posterior distributions
 
-The strength of gsf lies in its flexibility to model the galaxy spectrum by adopting a flexible approach to the galaxy's star formation history 
-and metallicity enrichment history. This flexibility is a huge advantage and allows the user to explore a wide range of galaxy properties, 
-including nebular emission and redshift (although the latter is not recommended due to the significant CPU cost).
-
-However, this flexibility comes at the expense of increased parameters, which could lead to a situation where the final results are 
-significantly unconstrained. Therefore, it is advised that users have a sufficient number of data points spread across wide wavelength range, 
-rest-UV-to-NIR, or high-S/N spectrum where continuum features are visible.
-
-For users without a sufficient number of data points, gsf can still offer SED fit at a reduced number of parameters, for example, 
-fixed ranges of age, dust attenuation, metallicity, etc. Therefore, users are recommended to understand the advantage of gsf 
-over other SED fitting tools. For example, if the user is interested in quickly getting reasonable inference on stellar masses of many galaxies 
-from a survey, FAST/FAST++ (Kriek+09) offers excellent affordability. On the other hand, gsf can allow the user to explore a wider parameter range, 
-and to *maximize* their uncertainty estimates, of galaxy properties that could have been potentially underestimated with the simplified 
-configuration assumed in general SED fitting tools.
+A movie of the fitting process is `here <https://youtu.be/pdkA9Judd-M>`__.
 
 
-========================================================================================
+Features
+========
 
-
-Demonstration
-~~~~~~~~~~~~~
-.. image:: ./sample.png
-
-- Fitting movie can be found `here <https://youtu.be/pdkA9Judd-M>`__.
+- **Star formation history**: any set of age bins (non-parametric), or tau and delayed-tau models.
+- **Metallicity**: one value, or a separate value for each age bin.
+- **Dust**: Calzetti, Milky Way, LMC, SMC, or Kriek & Conroy attenuation; far-IR emission from a modified blackbody.
+- **Extra components**: nebular emission, AGN, and IGM absorption.
+- **Redshift** as a free parameter, and upper limits for non-detections.
+- **Templates** from FSPS (via python-fsps), BPASS, or your own.
+- **Samplers**: emcee (default), zeus, or dynesty (nested sampling).
 
 
 Installation
-~~~~~~~~~~~~
+============
 
-gsf requires Python 3.13 or newer. Creating a new environment is recommended:
-
-.. code-block:: bash
-
-    conda create -n gsf python=3.13
-    conda activate gsf
-
-Install the latest release from PyPI, or the development version from this repository:
+gsf needs Python 3.13 or newer.
 
 .. code-block:: bash
 
     pip install gsf
 
-    # or
-    git clone https://github.com/mtakahiro/gsf.git
-    cd gsf
-    pip install -e ".[test]"
-
-The dependencies (astropy, numpy, scipy, lmfit, emcee, zeus-mcmc, asdf, corner, matplotlib, python-fsps, ...)
-are installed automatically. For nested sampling (``MC_SAMP NEST``), also run ``pip install "gsf[nested]"``.
-
-python-fsps needs the `FSPS <https://github.com/cconroy20/fsps>`__ data files. Follow
-`its instructions <https://github.com/dfm/python-fsps>`__ and set ``SPS_HOME``:
+python-fsps also needs the `FSPS <https://github.com/cconroy20/fsps>`__ data files. Download them and point
+``SPS_HOME`` to them:
 
 .. code-block:: bash
 
     git clone https://github.com/cconroy20/fsps.git /path/to/fsps
     export SPS_HOME=/path/to/fsps/
 
-Set ``GSF`` to the gsf repository (the directory that contains ``config/``, with the filter curves).
-If it is not set, gsf uses the directory that contains the package.
+gsf reads filter curves from the ``config/`` directory of this repository. If you installed with pip, clone the
+repository as well and set ``GSF``:
 
 .. code-block:: bash
 
+    git clone https://github.com/mtakahiro/gsf.git
     export GSF=/path/to/gsf/
 
-Check your installation (the unit tests do not need the FSPS data):
+For development, install from the clone instead with ``pip install -e ".[test]"`` and run the tests with
+``python -m pytest gsf/tests``.
+
+
+Quick start
+===========
+
+Fit the example galaxy included in the repository:
 
 .. code-block:: bash
 
-    python -m pytest gsf/tests
-
-
-Examples
-~~~~~~~~
-A small example (one galaxy with HST and Spitzer photometry) is in `example/ <./example/>`__:
-
-.. code-block:: bash
-
-    cd example
+    cd gsf/example
     python run_gsf.py gds_43114.input 0
 
-More example data and `notebooks <https://github.com/mtakahiro/gsf_examples/tree/master/example/>`__ are in
-`gsf_examples <https://github.com/mtakahiro/gsf_examples>`__. To make a new configuration file:
+This makes the templates, runs the fit, and writes the results and figures to ``example/output/``.
+It takes about a minute.
+
+To fit your own data, write a configuration file (a starting point is made by
+``python example/get_configfile.py``) and a photometric catalog, then run:
 
 .. code-block:: bash
 
-    python example/get_configfile.py
+    python run_gsf.py my_galaxy.input 0
+
+The last argument says where to start:
+
+======  ==================================================================================
+ Flag    Step
+======  ==================================================================================
+ 0       Make templates at z=0. Needed again only when template settings change.
+ 1       Shift the templates to the input redshift.
+ 2       Fit the data.
+ 3       Make figures and output files from existing results.
+======  ==================================================================================
+
+Each step continues to the next, so ``0`` runs everything. Templates from step 0 can be reused for other
+objects: run them from ``1``, with ``--id <ID>`` to pick each object from the catalog.
+
+More examples and notebooks are in `gsf_examples <https://github.com/mtakahiro/gsf_examples>`__.
 
 
-Execution flag
-~~~~~~~~~~~~~~
-- 0: Generate z=0 templates (takes a while if MILES is specified in the fsps config file). Start from here if any critical parameter (e.g., Z-range, age bins) in the config file is changed. This then proceeds to the next step.
-- 1: Redshift the templates to z=z_input, using the existing z=0 templates (from step 0). This then proceeds to the next step.
-- 2: Main fitting, using the existing redshifted templates (from step 1). This then proceeds to the next step.
-- 3: Create plots from the fitting results.
+Documentation
+=============
+
+The `documentation <https://github.com/mtakahiro/gsf/tree/master/docs>`__ describes the input files,
+every configuration keyword, the templates, the fitting and priors, and the output files.
+See `CHANGELOG.md <https://github.com/mtakahiro/gsf/blob/master/CHANGELOG.md>`__ for what changed in each version.
 
 
-Tips
-~~~~
-- The input redshift is given by ``ZMC`` (``ZGAL`` from older versions is still accepted). With ``F_ZMC 1``,
-  redshift is a free parameter within ``ZMCMIN``-``ZMCMAX`` (default: ``ZMC`` +/- 1).
-- ``NWALK`` must be at least twice the number of free parameters (it is raised automatically otherwise).
-- ``NCPU`` > 1 runs the sampler on several processes. It helps when the likelihood is expensive (e.g. long spectra);
-  for photometry-only fits, a single process is usually faster.
-- With ``ADD_AGN 1``, the default AGN model is a power law, f ~ lambda^AGNTAU; set ``AGNTAUMIN``/``AGNTAUMAX`` to slopes (e.g. -3 to 3).
+When to use gsf
+===============
 
+gsf's strength is its flexible star formation and metallicity histories, which let you explore a wide range of
+galaxy properties and give realistic (rather than underestimated) uncertainties.
 
-Release notes
-~~~~~~~~~~~~~
-- V2.1: Python 3.13 / NumPy 2 support. Many bug fixes that affect results (MCMC burn-in, redshift range, IGM attenuation
-  during redshift fitting, far-IR dust templates, tau models, nested sampling) and a faster likelihood. See `CHANGELOG.md <./CHANGELOG.md>`__.
-- V2.0: Functional SFH model (exponential, delayed tau, etc.) is back. Cleaned up some plotting scripts.
-- V1.9: Some output files (mostly fits) are deprecated; use the asdf files instead.
-- V1.8: JWST prism spectra can be fit. Usability in notebooks has been improved. Logger has been implemented (thanks to Antonio Addis).
-- V1.7.4: pytest has been implemented.
-- V1.6: Emission lines can be added to the stellar templates, controlled by two parameters, Aneb (amplitude) and logU.
-- Far-IR data can be fit simultaneously with a simple gray body spectrum.
-- V1.3: log-space samplings for amplitude parameters are implemented.
-- V1.2: BPASS templates can also be used. Those who wish to try the functionality, please contact the author.
-- Data sets without grism data, despite the code's name, can be also provided.
+The flexibility means more parameters, so results can be poorly constrained without enough data. gsf works best
+with photometry covering the rest-frame UV to near-IR, or with a high-S/N spectrum that shows continuum features.
+With fewer data points, you can fix or narrow some parameters (e.g. metallicity, dust, or age bins).
+
+If you only need quick stellar masses for many galaxies, a faster code such as FAST/FAST++
+(Kriek et al. 2009) may suit you better.
 
 
 Citation
-~~~~~~~~~
+========
 
-.. code-block:: bash
-    
+If you use gsf, please cite `Morishita et al. (2019) <https://ui.adsabs.harvard.edu/abs/2019ApJ...877..141M>`__:
+
+.. code-block:: bibtex
+
     @ARTICLE{2019ApJ...877..141M,
         author = {{Morishita}, T. and {Abramson}, L.~E. and {Treu}, T. and {Brammer}, G.~B. and {Jones}, T. and {Kelly}, P. and {Stiavelli}, M. and {Trenti}, M. and {Vulcani}, B. and {Wang}, X.},
             title = "{Massive Dead Galaxies at z {\ensuremath{\sim}} 2 with HST Grism Spectroscopy. I. Star Formation Histories and Metallicity Enrichment}",
@@ -166,3 +153,9 @@ Citation
         adsurl = {https://ui.adsabs.harvard.edu/abs/2019ApJ...877..141M},
         adsnote = {Provided by the SAO/NASA Astrophysics Data System}
     }
+
+
+License
+=======
+
+MIT. See `LICENSE <https://github.com/mtakahiro/gsf/blob/master/LICENSE>`__.
