@@ -80,7 +80,10 @@ def _band_ref(MB, lam_obs, f):
         fd = np.loadtxt(DIR_FILT + '%s.fil'%b)
         lam = np.linspace(fd[:,1].min(), fd[:,1].max(), 100000)
         rr = np.interp(lam, fd[:,1], fd[:,2])
-        ff = np.interp(lam, lam_obs, f, left=0, right=0)
+        # Mean over the part of the filter that the spectrum covers, as in filconv.
+        sel = (lam >= lam_obs.min()) & (lam <= lam_obs.max())
+        lam, rr = lam[sel], rr[sel]
+        ff = np.interp(lam, lam_obs, f)
         out.append(np.trapezoid(rr / lam * ff, lam) / np.trapezoid(rr / lam, lam))
     return np.array(out)
 
@@ -91,8 +94,8 @@ def test_broadband_at_zgal_without_attenuation():
     bb = nr >= MB.NRbb_lim
     assert np.array_equal(xx, MB.lib[:,1])
     assert np.allclose(yy[bb], _band_ref(MB, MB.lib_all[:,1], MB.lib_all[:,2]), rtol=1e-3)
-    # Close to the broadband templates (filconv on the template grid; less accurate on coarse grids).
-    assert np.allclose(yy[bb], MB.lib[bb,2], rtol=2e-2)
+    # Equal to the broadband templates, which filconv makes with the same integral.
+    assert np.allclose(yy[bb], MB.lib[bb,2], rtol=1e-12)
 
 
 @pytest.mark.parametrize('dust_model', [0, 1, 4])

@@ -2,6 +2,7 @@ import numpy as np
 import scipy.interpolate as interpolate
 
 from .function import *
+from .function import _sorted_filter, _sorted_spectrum, _pixel_in_band
 # from .basic_func import Basic
 from .function_igm import dijkstra_igm_abs
 from .function_igm import inoue_igm
@@ -88,12 +89,11 @@ class _ModelProjection():
         return fac
 
     def _filter_grid(self):
-        '''Integration grid and weights for each filter in `MB.filts` (independent of redshift).
+        '''Integration grids of the filters in `MB.filts`, as in `filconv` (independent of redshift).
 
-        Each filter curve is read from its file and resampled (linearly) on a uniform grid at least as fine
-        as the curve and as half a pixel of the full-resolution model. The weights are those of `filconv`
-        (R/lambda), as a trapezoid integral, normalised for each filter. Returns (lam, w, fid, nfilt), with `fid` the filter index of
-        each point; cached.
+        Each filter uses `filter_grid`, with the pixel of the full-resolution model at ZMC, so that at
+        ZMC the band fluxes equal the broadband templates made with `filconv`. Returns a dict with the
+        concatenated grids (`lam`), weights (`w`) and filter index of each point (`fid`); cached.
         '''
         MB = self.MB
         filts = [str(b) for b in MB.filts]
@@ -102,35 +102,14 @@ class _ModelProjection():
             return fg
 
         lib_all = getattr(MB, 'lib_all', None)
-        lam_full = None if lib_all is None else np.asarray(lib_all[:,1], dtype=float)
+        lam_full = np.zeros(0) if lib_all is None else _sorted_spectrum(lib_all[:,1], lib_all[:,1])[0]
         lams, ws, fids, lmins, lmaxs = [], [], [], [], []
         for kk, b in enumerate(filts):
             fd = np.loadtxt(MB.DIR_FILT + '%s.fil'%b, comments='#')
-            order = np.argsort(fd[:,1], kind='mergesort')
-            lfil = fd[:,1][order]
-            ffil = fd[:,2][order] / np.max(fd[:,2])
-            lmin, lmax = lfil[0], lfil[-1]
-            # Sample at least twice per pixel of the model spectrum (at ZMC), so that the band flux
-            # follows the linear interpolation of the spectrum.
-            step = np.median(np.diff(lfil)) if len(lfil) > 1 else (lmax - lmin)
-            if lam_full is not None and len(lam_full) > 1:
-                i0, i1 = np.searchsorted(lam_full, [lmin, lmax])
-                dl = np.diff(lam_full[max(i0-1, 0):i1+1])
-                dl = dl[dl > 0]
-                if len(dl) > 0:
-                    step = min(step, 0.5 * np.median(dl))
-            npt = int(min(max(np.ceil((lmax - lmin) / step) + 1, len(lfil)), 20000))
-            lam = np.linspace(lmin, lmax, npt)
-            rr = np.interp(lam, lfil, ffil)
-            dlam = np.gradient(lam) if npt > 1 else np.ones(1)
-            w = rr / lam * dlam
-            if npt > 1:
-                w[0] *= 0.5
-                w[-1] *= 0.5
-            wsum = np.sum(w)
-            w = w / wsum if wsum > 0 else np.zeros_like(w)
-            lams.append(lam); ws.append(w); fids.append(np.full(npt, kk))
-            lmins.append(lmin); lmaxs.append(lmax)
+            lfil, ffil = _sorted_filter(fd[:,1], fd[:,2])
+            lam, w = filter_grid(lfil, ffil, dlam_spec=_pixel_in_band(lam_full, lfil[0], lfil[-1]))
+            lams.append(lam); ws.append(w); fids.append(np.full(len(lam), kk))
+            lmins.append(lfil[0]); lmaxs.append(lfil[-1])
         fg = {'filts': filts, 'lam': np.concatenate(lams), 'w': np.concatenate(ws),
               'fid': np.concatenate(fids), 'nfilt': len(filts),
               'lmin': np.array(lmins), 'lmax': np.array(lmaxs)}
@@ -140,12 +119,20 @@ class _ModelProjection():
     def _band_fluxes(self, lam_r, fnu, zmc):
         '''Flux of `fnu` (rest-frame grid `lam_r`, sorted) in each filter of `MB.filts`, for a source at `zmc`.
 
-        The spectrum is interpolated linearly at the rest-frame wavelength of each point of the filter
-        grid, so the band fluxes are continuous in `zmc`. Zero outside the model spectrum.
+        Same as `band_average` for each filter, vectorised: the spectrum is interpolated linearly at
+        the rest-frame wavelength of each grid point, so the band fluxes are continuous in `zmc`.
         '''
         fg = self._filter_grid()
-        f = np.interp(fg['lam'] / (1. + zmc), lam_r, fnu, left=0., right=0.)
-        return np.bincount(fg['fid'], weights=fg['w'] * f, minlength=fg['nfilt'])
+        lam_q = fg['lam'] / (1. + zmc)
+        inside = (lam_q >= lam_r[0]) & (lam_q <= lam_r[-1])
+        w = np.where(inside, fg['w'], 0.)
+        f = np.interp(lam_q, lam_r, fnu)
+        nfilt = fg['nfilt']
+        num = np.bincount(fg['fid'], weights=w * f, minlength=nfilt)
+        den = np.bincount(fg['fid'], weights=w, minlength=nfilt)
+        npt = np.bincount(fg['fid'], weights=inside.astype(float), minlength=nfilt)
+        ok = (den > 0) & (npt >= 2)
+        return np.where(ok, num / np.where(ok, den, 1.), 0.)
 
     def _attenuate(self, lam_r, yy, zmc, Av, xhi, f_apply_igm, f_apply_dust):
         if f_apply_igm:

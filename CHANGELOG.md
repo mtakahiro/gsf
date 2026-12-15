@@ -7,12 +7,17 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - Broadband models are now the average over each filter of the full-resolution model spectrum, with IGM
   absorption and dust attenuation applied in the rest frame, at the redshift of each sample (the weighting of
-  `filconv`, integrated on a fixed grid for each filter with the spectrum interpolated linearly, so that the
-  model is continuous in redshift; on the example with `--delwave 20`, this agrees with a fine-grid integral
-  to 0.1%, while the `filconv` broadband templates are off by up to 10% in the rest-frame far-UV). Before, IGM and dust were evaluated at the filter centre,
+  `filconv`, see below, so that at `ZMC` the model equals the broadband templates and it is continuous in
+  redshift). Before, IGM and dust were evaluated at the filter centre,
   which is wrong for a filter that covers the Lyman break, and redshift was handled by three approximations
   (none at `ZMC`, a nearest-neighbour shift within 0.1, `filconv` beyond), so the likelihood jumped at
   `ZMC` +- 0.1 and the shift within 0.1 went in the wrong direction for spectra.
+- `filconv` (broadband templates, plots) and `filconv_fast` (rest-frame colours) integrate on a fine grid for
+  each filter with the spectrum interpolated linearly (new helpers `filter_grid` and `band_average`, also used
+  by the fit). They summed over the spectral pixels inside the filter with the filter curve taken at the
+  nearest point, which on coarse templates was off by up to 10% in the rest-frame far-UV (example, `--delwave
+  20`; now 0.14% against a fine-grid integral). A filter narrower than a spectral pixel now gets the
+  interpolated flux instead of 0. `filconv` no longer resamples the cached filter curves.
 - Spectral pixels are taken from the templates at their rest-frame wavelength (linear interpolation).
 - `get_template` returns the data wavelengths (spectral pixels and filter centres) rather than shifted ones.
   `deltaz_lim` and `nprec` are kept as arguments but are no longer used.

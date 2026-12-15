@@ -91,15 +91,17 @@ broadband model fluxes are then the averages of that spectrum over each filter, 
     f_\nu^\mathrm{band} = {\int R(\lambda)\, f_\nu(\lambda / (1+z))\, d\lambda / \lambda
     \over \int R(\lambda)\, d\lambda / \lambda},
 
-the weighting of :func:`gsf.function.filconv`. The integral is evaluated on a fixed grid for each filter (its
-own sampling, or half the template pixel where that is finer), with the model spectrum interpolated linearly,
-so that the model is continuous in redshift. A filter that covers the Lyman break, or a steep part of the
+computed as in :func:`gsf.function.filconv`, which also makes the broadband templates: the integral is
+evaluated on a fixed grid for each filter (its own sampling, or half the template pixel where that is finer),
+with the model spectrum interpolated linearly. Where the spectrum covers only part of a filter, the average is
+over the covered part. At ``ZMC``, the model therefore equals the broadband templates, and it is continuous in
+redshift. A filter that covers the Lyman break, or a steep part of the
 attenuation curve, therefore sees the transmission averaged over its band, not the value at its central
 wavelength. Spectra are evaluated pixel by pixel, at the rest-frame wavelength of each pixel.
 
-The broadband templates written in step 1 are made with :func:`gsf.function.filconv`, which sums over the
-template pixels inside each filter. On coarse templates (large ``--delwave``) this is less accurate where the
-spectrum is steep (by up to 10% in the rest-frame far-UV in the example), and the fit no longer uses them directly.
+Before v2.2, :func:`gsf.function.filconv` summed over the template pixels inside each filter, with the filter
+curve taken at the nearest point. On coarse templates (large ``--delwave``) this was inaccurate where the
+spectrum is steep: by up to 10% in the rest-frame far-UV in the example, against 0.14% now.
 
 
 Far-IR dust emission
