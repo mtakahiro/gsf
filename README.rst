@@ -19,7 +19,7 @@ It was built for HST grism spectra (`Morishita et al. 2018 <http://adsabs.harvar
 grism and slit spectra, and JWST/NIRSpec prism spectra.
 
 .. image:: https://raw.githubusercontent.com/mtakahiro/gsf/master/sample.png
-   :alt: Example gsf output: SED fit, star formation and metallicity histories, and posterior distributions
+   :alt: Example gsf output for the bundled example (GOODS-S 43114): SED fit with residuals, star formation history, and posterior distributions
 
 A movie of the fitting process is `here <https://youtu.be/pdkA9Judd-M>`__.
 
