@@ -43,6 +43,31 @@ def read_output(dir_out, ID):
         return _plain_tree(af.tree)
 
 
+def _materialize(obj):
+    '''A copy of an asdf (sub)tree with every array loaded into memory, usable after the file is closed.'''
+    if isinstance(obj, dict):
+        return {k: _materialize(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return type(obj)(_materialize(v) for v in obj)
+    if hasattr(obj, 'unit') and hasattr(obj, 'value'): # astropy Quantity
+        return obj.copy()
+    if hasattr(obj, '__array__') and not np.isscalar(obj):
+        return np.array(obj)
+    return obj
+
+
+def read_section(dir_out, ID, name):
+    '''One section of the output file of `ID` (None if absent); only that section is read from disk.'''
+    import asdf
+    path = output_file(dir_out, ID)
+    if not os.path.exists(path):
+        return None
+    with asdf.open(path, lazy_load=True, memmap=False) as af:
+        if name not in af.tree:
+            return None
+        return _materialize(af.tree[name])
+
+
 def update_output(dir_out, ID, sections, drop=()):
     '''Write `sections` (dict of name: content) into the output file of `ID`, keeping the other sections.
 
@@ -112,7 +137,7 @@ def _meta_value(v):
 
 def read_params(dir_out, ID):
     '''Fit parameters of `ID` (see `ParamsResult`), from the output file or the former gsf_params files.'''
-    sec = read_output(dir_out, ID).get('params')
+    sec = read_section(dir_out, ID, 'params')
     if sec is not None:
         return ParamsResult({k: _meta_value(v) for k, v in sec['meta'].items()}, sec['main'])
     fits_file = os.path.join(dir_out, 'gsf_params_%s.fits'%ID)
@@ -144,7 +169,7 @@ def read_chain(dir_out, ID):
     the sampler settings ('burnin', 'nwalkers', 'niter', 'ndim', ...), from the output file or the former
     gsf_chain files.'''
     import pandas as pd
-    sec = read_output(dir_out, ID).get('chain')
+    sec = read_section(dir_out, ID, 'chain')
     if sec is not None:
         out = {k: v for k, v in sec.items() if k not in ('names', 'samples')}
         out['chain'] = pd.DataFrame({n: np.asarray(sec['samples'][n]) for n in sec['names']}, columns=list(sec['names']))
@@ -165,7 +190,7 @@ def read_chain(dir_out, ID):
 
 def read_zprob(dir_out, ID):
     '''Redshift probability of the preliminary redshift fit: dict with 'z', 'chi2', 'pz', or None.'''
-    sec = read_output(dir_out, ID).get('zprob')
+    sec = read_section(dir_out, ID, 'zprob')
     if sec is not None:
         return {k: np.asarray(v) for k, v in sec.items()}
     txt = os.path.join(dir_out, 'zprob_%s.txt'%ID)

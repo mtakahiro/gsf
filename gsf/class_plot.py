@@ -806,7 +806,7 @@ class PLOT(object):
         self.mb.sfh_zfr84 = ZCp[:,2]
 
         # Save
-        self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_sfh_' + self.mb.ID + '.png', dpi=dpi, bbox_inches='tight', pad_inches=0.05)
+        self._save_classic(self.mb.DIR_OUT + 'gsf_sfh_' + self.mb.ID + '.png', dpi=dpi)
 
         if return_figure:
             return self.axes['fig']
@@ -1126,7 +1126,7 @@ class PLOT(object):
         self.mb.sfh_zfr84 = ZCp[:,2]
 
         # Save
-        self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_sfh_' + self.mb.ID + '.png', dpi=dpi, bbox_inches='tight', pad_inches=0.05)
+        self._save_classic(self.mb.DIR_OUT + 'gsf_sfh_' + self.mb.ID + '.png', dpi=dpi)
 
         if return_figure:
             return self.axes['fig']
@@ -1378,6 +1378,15 @@ class PLOT(object):
         return self.axes
     
 
+    def _save_classic(self, path, dpi=None):
+        '''Save the classic SED/SFH figure, unless the summary figures (gsf.plot_summary) replace it.
+
+        run_gsf_all sets `plot_style` ('summary' by default); then the summary figures are drawn from
+        gsf_<ID>.asdf under the same file names, and saving the classic one here would be wasted time.
+        '''
+        if getattr(self.mb, 'plot_style', 'classic') == 'classic':
+            self.axes['fig'].savefig(path, dpi=dpi, bbox_inches='tight', pad_inches=0.05)
+
     def get_rf_sed(self, x1_tot, ytmp, ytmp_nl, ytmp_noatn, scale, d_scale, Cmznu,
                    lam_b=1300, lam_r=3000, wl_Luv_min=1300, wl_Luv_max=3000,):
         """"""
@@ -1386,25 +1395,50 @@ class PLOT(object):
         DL = self.DL #MB.cosmo.luminosity_distance(zmc).value * self.mb.Mpc_cm # Luminositydistance in cm
         DL10 = self.mb.Mpc_cm/1e6 * 10 # 10pc in cm
 
+        # Called once per posterior sample on the same wavelength grid: the arrays that depend only on the
+        # grid are made once, and everything is restricted to the rest-frame range that the quantities below
+        # use (UV, and the rest-frame filters, with a few pixels of margin); the results are the same.
+        key = (id(x1_tot), len(x1_tot), float(zmc), float(d_scale), id(getattr(MB, 'band_rf', None)))
+        pc = getattr(self, '_rf_sed_cache', None)
+        if pc is None or pc['key'] != key or pc['x'] is not x1_tot:
+            lam_rf_full = x1_tot / (1. + zmc)
+            sl = slice(0, len(x1_tot))
+            if len(x1_tot) > 1 and np.all(np.diff(x1_tot) > 0):
+                lo = min(1250., 1500., wl_Luv_min, lam_b)
+                hi = max(1650., 2800., wl_Luv_max, lam_r)
+                for f in getattr(MB, 'filts_rf', []):
+                    lf = np.asarray(MB.band_rf['%s_lam'%f], dtype=float)
+                    lo, hi = min(lo, np.min(lf)), max(hi, np.max(lf))
+                i0 = max(int(np.searchsorted(lam_rf_full, lo)) - 3, 0)
+                i1 = min(int(np.searchsorted(lam_rf_full, hi)) + 3, len(x1_tot))
+                sl = slice(i0, i1)
+            xs = x1_tot[sl]
+            pc = {'key': key, 'x': x1_tot, 'sl': sl, 'xs': xs, 'lrf': xs / (1. + zmc),
+                  'conv': c / np.square(xs) / d_scale}
+            self._rf_sed_cache = pc
+        sl, xs, lrf, conv = pc['sl'], pc['xs'], pc['lrf'], pc['conv']
+        y, y_nl, y_noatn = ytmp[sl], ytmp_nl[sl], ytmp_noatn[sl]
+        fnu_obs = y / conv
+
         # Get FUV flux density at 10pc;
-        _Fuv = get_Fuv(x1_tot[:]/(1.+zmc), (ytmp[:]/(c/np.square(x1_tot)/d_scale)) * (DL**2/(1.+zmc)) / (DL10**2), lmin=1250, lmax=1650)
-        _Fuv2800 = get_Fuv(x1_tot[:]/(1.+zmc), (ytmp[:]/(c/np.square(x1_tot)/d_scale)) * (4*np.pi*DL**2/(1.+zmc))*Cmznu, lmin=1500, lmax=2800)
+        _Fuv = get_Fuv(lrf, fnu_obs * (DL**2/(1.+zmc)) / (DL10**2), lmin=1250, lmax=1650)
+        _Fuv2800 = get_Fuv(lrf, fnu_obs * (4*np.pi*DL**2/(1.+zmc))*Cmznu, lmin=1500, lmax=2800)
         _Lir = 0
 
-        fnu_tmp = flamtonu(x1_tot, ytmp[:]*scale, m0set=-48.6, m0=-48.6)
-        fnu_nl_tmp = flamtonu(x1_tot, ytmp_nl[:]*scale, m0set=-48.6, m0=-48.6)
-        _Luv1600 = get_Fuv(x1_tot[:]/(1.+zmc), fnu_tmp / (1+zmc) * (4 * np.pi * DL**2), lmin=wl_Luv_min, lmax=wl_Luv_max)
-        _Luv1600_nl = get_Fuv(x1_tot[:]/(1.+zmc), fnu_nl_tmp / (1+zmc) * (4 * np.pi * DL**2), lmin=wl_Luv_min, lmax=wl_Luv_max)
+        fnu_tmp = flamtonu(xs, y*scale, m0set=-48.6, m0=-48.6)
+        fnu_nl_tmp = flamtonu(xs, y_nl*scale, m0set=-48.6, m0=-48.6)
+        _Luv1600 = get_Fuv(lrf, fnu_tmp / (1+zmc) * (4 * np.pi * DL**2), lmin=wl_Luv_min, lmax=wl_Luv_max)
+        _Luv1600_nl = get_Fuv(lrf, fnu_nl_tmp / (1+zmc) * (4 * np.pi * DL**2), lmin=wl_Luv_min, lmax=wl_Luv_max)
 
-        fnu_noatn_tmp = flamtonu(x1_tot, ytmp_noatn[:]*scale, m0set=-48.6, m0=-48.6)
-        _Luv1600_noatn = get_Fuv(x1_tot[:]/(1.+zmc), fnu_noatn_tmp / (1+zmc) * (4 * np.pi * DL**2), lmin=wl_Luv_min, lmax=wl_Luv_max)
-        _betas = get_uvbeta(x1_tot, ytmp[:], zmc, lam_blue=lam_b, lam_red=lam_r)
+        fnu_noatn_tmp = flamtonu(xs, y_noatn*scale, m0set=-48.6, m0=-48.6)
+        _Luv1600_noatn = get_Fuv(lrf, fnu_noatn_tmp / (1+zmc) * (4 * np.pi * DL**2), lmin=wl_Luv_min, lmax=wl_Luv_max)
+        _betas = get_uvbeta(xs, y, zmc, lam_blue=lam_b, lam_red=lam_r)
 
         # Get RF Color;
         indb = [0,1,2,4]
         indr = [2,2,3,3]
         _UVJ = np.zeros(len(indr), float)
-        _,fconv = filconv_fast(MB.filts_rf, MB.band_rf, x1_tot[:]/(1.+zmc), (ytmp[:]/(c/np.square(x1_tot)/d_scale)))
+        _,fconv = filconv_fast(MB.filts_rf, MB.band_rf, lrf, fnu_obs)
         for ii in range(len(indr)):
             if fconv[indb[ii]]>0 and fconv[indr[ii]]>0:
                 _UVJ[ii] = -2.5*np.log10(fconv[indb[ii]]/fconv[indr[ii]])
@@ -1465,17 +1499,16 @@ class PLOT(object):
         #
         # Plot Median SED;
         #
-        ytmp16 = nanpercentile_fast(ytmp[:,:],16,axis=0)
-        ytmp50 = nanpercentile_fast(ytmp[:,:],50,axis=0)
-        ytmp84 = nanpercentile_fast(ytmp[:,:],84,axis=0)
-        ytmps_nl = [nanpercentile_fast(ytmp_nl[:,:],perc,axis=0) for perc in percs]
-        ytmps_noatn = [nanpercentile_fast(ytmp_noatn[:,:],perc,axis=0) for perc in percs]
+        # All percentiles in one call (one partial sort; same values as separate calls).
+        ytmp16, ytmp50, ytmp84 = nanpercentile_fast(ytmp[:,:], [16, 50, 84], axis=0)
+        ytmps_nl = list(nanpercentile_fast(ytmp_nl[:,:], percs, axis=0))
+        ytmps_noatn = list(nanpercentile_fast(ytmp_noatn[:,:], percs, axis=0))
         
         if self.mb.f_dust:
             ytmp_dust, ytmp_dust_full, x1_dust_full, model_tot = self.dict_model['ytmp_dust'], self.dict_model['ytmp_dust_full'], self.dict_model['x1_dust_full'], self.dict_model['model_tot']
             ytmp_dust50 = nanpercentile_fast(ytmp_dust[:,:],50, axis=0)
             ytmp_dust50_full = nanpercentile_fast(ytmp_dust_full[:,:], 50, axis=0)
-            ytmps_dust_full = [nanpercentile_fast(ytmp_dust_full[:,:],perc,axis=0) for perc in percs]
+            ytmps_dust_full = list(nanpercentile_fast(ytmp_dust_full[:,:], percs, axis=0))
 
         #if not f_fill:
         self.axes['ax1'].fill_between(x1_tot[::nstep_plot], ytmp16[::nstep_plot], ytmp84[::nstep_plot], ls='-', lw=.5, color='gray', zorder=-2, alpha=0.5)
@@ -2388,7 +2421,10 @@ class PLOT(object):
 
         # Saved template;
         ytmp = np.zeros((mmax,len(ysum)), dtype=float)
-        ytmp_each = np.zeros((mmax,len(ysum),len(age)), dtype=float)
+        # Each age template per sample: used only by the fancy plot (f_fancyplot), and large
+        # (samples x wavelengths x ages), so kept only then.
+        keep_each = bool(f_fancyplot)
+        ytmp_each = np.zeros((mmax,len(ysum),len(age)), dtype=float) if keep_each else None
         ytmp_nl = np.zeros((mmax,len(ysum)), dtype=float) # no line
         ytmp_noatn = np.zeros((mmax,len(ysum)), dtype=float) # no attenuation
 
@@ -2471,7 +2507,8 @@ class PLOT(object):
                     fm_tmp_noatn, _ = fnc.get_template_single(AA_tmp, Av_tmp, ss, ZZ_tmp, zmc, MB.lib_all, f_apply_dust=False, f_apply_igm=False, xhi=xhi) # no dust attenuation, no igm
 
                     # Each age template; continuum model
-                    ytmp_each[kk,:,ss] = mod0_tmp[:] * c / np.square(xm_tmp[:]) /d_scale
+                    if keep_each:
+                        ytmp_each[kk,:,ss] = mod0_tmp[:] * c / np.square(xm_tmp[:]) /d_scale
 
                     if MB.fneb:
                         # Add nebular component;
@@ -2520,7 +2557,8 @@ class PLOT(object):
                     fm_tmp_noatn += mod0_tmp_noatn
 
                     # Each age template; continuum model
-                    ytmp_each[kk,:,ss] = mod0_tmp[:] * c / np.square(xm_tmp[:]) /d_scale
+                    if keep_each:
+                        ytmp_each[kk,:,ss] = mod0_tmp[:] * c / np.square(xm_tmp[:]) /d_scale
 
             #
             # Dust component;
@@ -2583,9 +2621,10 @@ class PLOT(object):
             else:
                 x1_tot = xm_tmp
                 _diff_wl = np.diff(x1_tot)
-                ytmp[kk,:] = fm_tmp[:] * c / np.square(xm_tmp[:]) /d_scale
-                ytmp_nl[kk,:] = fm_tmp_nl[:] * c / np.square(xm_tmp[:]) /d_scale
-                ytmp_noatn[kk,:] = fm_tmp_noatn[:] * c / np.square(xm_tmp[:]) /d_scale
+                conv = c / np.square(xm_tmp[:]) / d_scale # fnu to flambda (scaled), once per sample
+                ytmp[kk,:] = fm_tmp[:] * conv
+                ytmp_nl[kk,:] = fm_tmp_nl[:] * conv
+                ytmp_noatn[kk,:] = fm_tmp_noatn[:] * conv
                 model_tot = xm_tmp
 
             # Get FUV and etc;
@@ -2662,9 +2701,9 @@ class PLOT(object):
         ## Save
         ####################
         if figpdf:
-            self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_spec_' + self.mb.ID + '.pdf', dpi=dpi, bbox_inches='tight', pad_inches=0.05)
+            self._save_classic(self.mb.DIR_OUT + 'gsf_spec_' + self.mb.ID + '.pdf', dpi=dpi)
         else:
-            self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_spec_' + self.mb.ID + '.png', dpi=dpi, bbox_inches='tight', pad_inches=0.05)
+            self._save_classic(self.mb.DIR_OUT + 'gsf_spec_' + self.mb.ID + '.png', dpi=dpi)
 
         if return_figure:
             return self.axes['fig']
@@ -3082,7 +3121,10 @@ class PLOT(object):
 
         # Saved template;
         ytmp = np.zeros((mmax,len(ysum)), dtype=float)
-        ytmp_each = np.zeros((mmax,len(ysum),len(age)), dtype=float)
+        # Each age template per sample: used only by the fancy plot (f_fancyplot), and large
+        # (samples x wavelengths x ages), so kept only then.
+        keep_each = bool(f_fancyplot)
+        ytmp_each = np.zeros((mmax,len(ysum),len(age)), dtype=float) if keep_each else None
         ytmp_nl = np.zeros((mmax,len(ysum)), dtype=float) # no line
         ytmp_noatn = np.zeros((mmax,len(ysum)), dtype=float) # no attenuation
 
@@ -3233,9 +3275,10 @@ class PLOT(object):
             else:
                 x1_tot = xm_tmp
                 _diff_wl = np.diff(x1_tot)
-                ytmp[kk,:] = fm_tmp[:] * c / np.square(xm_tmp[:]) /d_scale
-                ytmp_nl[kk,:] = fm_tmp_nl[:] * c / np.square(xm_tmp[:]) /d_scale
-                ytmp_noatn[kk,:] = fm_tmp_noatn[:] * c / np.square(xm_tmp[:]) /d_scale
+                conv = c / np.square(xm_tmp[:]) / d_scale # fnu to flambda (scaled), once per sample
+                ytmp[kk,:] = fm_tmp[:] * conv
+                ytmp_nl[kk,:] = fm_tmp_nl[:] * conv
+                ytmp_noatn[kk,:] = fm_tmp_noatn[:] * conv
                 model_tot = x1_tot
                 
             # plot random sed;
@@ -3294,9 +3337,9 @@ class PLOT(object):
         ## Save
         ####################
         if figpdf:
-            self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_spec_' + self.mb.ID + '.pdf', dpi=dpi, bbox_inches='tight', pad_inches=0.05)
+            self._save_classic(self.mb.DIR_OUT + 'gsf_spec_' + self.mb.ID + '.pdf', dpi=dpi)
         else:
-            self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_spec_' + self.mb.ID + '.png', dpi=dpi, bbox_inches='tight', pad_inches=0.05)
+            self._save_classic(self.mb.DIR_OUT + 'gsf_spec_' + self.mb.ID + '.png', dpi=dpi)
 
         if return_figure:
             return self.axes['fig']
