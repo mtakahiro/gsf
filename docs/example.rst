@@ -1,65 +1,73 @@
 .. _example:
 
+Quick start
+===========
 
-Examples
-========
-
-On-the-fly run
---------------
-
-Example data are stored in ./gsf/examples/
+Running the bundled example
+---------------------------
+The repository includes a small example: one galaxy at z=1.9 with HST and Spitzer photometry.
 
 .. code-block:: bash
 
-    python run_gsf.py test.input <Execution-flag>
+    cd example
+    python run_gsf.py gds_43114.input 0
 
+This generates the z=0 templates (in ``./templates/``), fits the photometry, and writes the results and
+figures to ``./output/`` (see :doc:`output`). With the default settings (1000 MCMC steps, 50 walkers), the
+run takes about a minute on a laptop, most of it in generating the templates.
 
-If you need a new config file (\*.input), execute
-
-.. code-block:: bash
-
-    python get_configfile.py
+More example data and notebooks are available at
+`gsf_examples <https://github.com/mtakahiro/gsf_examples>`__.
 
 
 Execution flag
-~~~~~~~~~~~~~~
-- 0: Generating templates at z=0 (takes a while if MILES). Start from here if parameter in config file is changed. Then go to 1. (From ver1.6, multiprocessing can be used to generate z=0 templates. See below.)
-- 1: Redshift template to z=ZGAL, and prepare mock photometry that matches to the input filters and spectra, using pre-existing z=0 templates (from step0). Then go to 2.
-- 2: Fitting part, using pre-existing z=z_input templates (from Step1). If ZVIS==1, gsf will ask you if the initial redshift fit is reasonable. Then go to 3.
-- 3: Only plot SFH and SED using existing result files.
-- 6: Plot physical parameters and SED (optional).
-
-
-Appendicies
------------
-
-A. Specify target id
-~~~~~~~~~~~~~~~~~~~~
-
-You can speficy the target id from the command line. This way, you would not need to make a bunch of config files for each target.
-
-.. code-block:: bash
-
-    python run_gsf.py test.input  <Execution-flag> --id <id-of-target>
-
-Then gsf will look into the broadband catalog (``BB_CAT``; :doc:`parameters`) and identify object with the same id. 
-Redshift has to be either specified in the config file (``ZGAL``; :doc:`parameters`) or included in the same broadband catalog (column named ``redshift``).
-
-
-B. Multi-processing to generate z=0 templates
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Since step0 can take time to complete, multiprocessing may help.
-
-.. code-block:: bash
-
-    python get_templates_mp.py test.input --z <maximum-redshift-of-templates>
-
-This does not complete the following steps (1, 2, 3, 6).
-
-
-Other examples
 --------------
-Also see:
+The second argument of ``run_gsf.py`` selects where the pipeline starts:
 
-- `NIRISS fitting notebook <https://github.com/mtakahiro/gsf/blob/version1.4/example/NIRISS%20Full%20spectral%20fitting.ipynb>`__.
+- 0: Generate templates at z=0 (takes a while if MILES is specified in the fsps config file). Start from here
+  if any template parameter (e.g. metallicity range, age bins, IMF, nebular/AGN options) is changed.
+  Then continues to 1.
+- 1: Redshift the z=0 templates (from step 0) to the input redshift, and calculate model fluxes for the
+  input filters and spectra. Then continues to 2.
+- 2: Fitting. If ``ZVIS`` is 1, gsf asks whether the initial redshift fit is reasonable. Then continues to 3.
+- 3: Make the SFH and SED figures and output files from existing results.
+
+z=0 templates do not depend on the object or its redshift, so they can be shared among objects that
+use the same template parameters: run step 0 once, then run each object from step 1.
+
+
+Command-line options
+--------------------
+.. code-block:: bash
+
+    python run_gsf.py <config-file> <execution-flag> [--id ID] [--z REDSHIFT] [--delwave DELTA_WAVE]
+
+- ``--id``: target ID, which overrides ``ID`` in the configuration file. gsf finds the object with the same id
+  in the broadband catalog (``CAT_BB``), so one configuration file can be used for many targets.
+  The redshift is then taken from ``ZMC``, or from the ``redshift`` column of the catalog.
+- ``--z``: redshift, which overrides ``ZMC``.
+- ``--delwave``: wavelength step (Angstrom) to which the templates are resampled (default 20).
+  Coarser templates are faster to fit, in particular with redshift as a free parameter.
+
+
+Using gsf from Python
+---------------------
+The same pipeline can be called from Python or a notebook:
+
+.. code-block:: python
+
+    from gsf import gsf
+
+    MB = gsf.run_gsf_all('gds_43114.input', 0, idman=None, zman=None, delwave=20)
+
+``run_gsf_all`` returns the main class (:class:`gsf.fitting.Mainbody`), which holds the data, templates, and
+fitting results.
+
+
+Making a configuration file
+---------------------------
+.. code-block:: bash
+
+    python example/get_configfile.py
+
+This writes a configuration file that lists the available keywords; see :doc:`parameters` for their meaning.

@@ -3,64 +3,117 @@
 Input files
 ===========
 
+Configuration file
+------------------
+All settings are given in a plain-text configuration file, one keyword per line, followed by its value.
+Anything after ``#`` is a comment:
+
+.. code-block:: text
+
+    ZMC         1.90 # Input redshift.
+    FILTER      203,204,205
+
+See :doc:`parameters` for all keywords. Keywords that gsf does not recognize are listed in a warning
+at the start of a run.
+
+
 Broadband catalog
 -----------------
-Gsf reads the ascii catalog specified with ``CAT_BB`` in the configuration file. 
-The catalog format is similar to EAzY (`Brammer et al. 2008 <http://adsabs.harvard.edu/abs/2008ApJ...686.1503B>`__) 
-and FAST (`Kriek et al. 2009 <http://adsabs.harvard.edu/abs/2009ApJ...700..221K}>`__) and should be formatted as;
+gsf reads the ascii catalog given by ``CAT_BB``. The format is similar to EAZY
+(`Brammer et al. 2008 <http://adsabs.harvard.edu/abs/2008ApJ...686.1503B>`__) and
+FAST (`Kriek et al. 2009 <http://adsabs.harvard.edu/abs/2009ApJ...700..221K>`__):
 
-ID redshift [flux for filter 1] [flux error for filter 1]...
+.. code-block:: text
 
-For example, if ``FILTER`` in your configuration is assigned "202,205,..." (where the numbers correspond to filter response files; :ref:`Filter`), the header of the broadband catalog has to be set as;
+    # id redshift F202 E202 F205 E205 ...
 
-# ID redshift F202 E202 F205 E205...
+- ``id`` (or ``ID``): object ID, matched to ``ID`` in the configuration file (or ``--id``).
+- ``F<filter>``, ``E<filter>``: flux and 1-sigma error for each filter in ``FILTER``, where ``<filter>`` is the
+  filter ID (see :ref:`Filter`). For example, with ``FILTER 202,205``, the columns are ``F202 E202 F205 E205``.
+- ``redshift`` (optional): used if ``ZMC`` is not given in the configuration file.
+- ``ez_l``, ``ez_u`` (optional): lower and upper redshift uncertainties, used for the redshift range if
+  ``ZMCMIN``/``ZMCMAX`` are not given.
 
-(See also the example data provided in "example" directory.)
-
-The redshift column in the ascii catalog is optional. If the redshift column is not included, redshift needs to be specified by ``ZGAL`` in the configuration file. 
-
-The flux unit needs to be in f\_nu, with a magnitude zero point :math:`m_0=25`, i.e.
+Fluxes are in f_nu with a magnitude zero point of :math:`m_0=25` by default, i.e.
 
 .. math::
 
     m = -2.5 \log_{10}(f_\nu)+m_0
 
+A different zero point can be given by ``MAGZP`` (e.g. 23.9 for microJy, 8.9 for Jy).
+
+Data points with :math:`f/\sigma` below ``SNLIM`` are treated as upper limits in the likelihood
+(see :doc:`fitting`). Points with a zero or negative error are not used. Filters listed in ``SKIPFILT``
+are fitted only as upper limits at their measured flux (the model may not exceed them), and the measured
+excess over the model is reported, e.g. for bands boosted by strong emission lines.
+
 .. _Filter:
 
-Filter response curve
----------------------
+Filter response curves
+----------------------
+Filter IDs in ``FILTER`` correspond to response curve files, ``<ID>.fil``, in the ``filter/``
+subdirectory of the configuration directory (``$GSF/config/filter/`` by default, or ``CONFIG``).
+For example, filter ``205`` is read from ``205.fil``. The standard set of curves (from EAZY) is included
+in the repository. You can add your own, in the format:
 
-``FILTER`` array correspond to the response curve files stored in ``DIR_FILT``. 
-For example, if one of the keywords in ``FILTER`` is "205", 
-gsf will look into ``DIR_FILT`` directory to find a filter response file named "205.fil". 
-Standard filter response curve files are available in the package (cloned from EAzY), while users can add their own filter response files with the format as below;
+.. code-block:: text
 
-# [Column_number] [Wavelength_in_AA] [Response]
+    # [line number] [wavelength in AA] [response]
 
 
-Spectral data
--------------
-When spectral data are provided, gsf reads the ascii spectral file for the target object, in ``DIR_EXTR`` in the configuration file. The file name should be specified by ``SPEC_FILE``, that is formatted as;
+Spectra
+-------
+Spectra are read from ``DIR_EXTR``. ``SPEC_FILE`` gives up to three comma-separated files (e.g. two grism
+orientations, or G102 and G141), whose normalizations relative to the photometry are set by ``CZ0``,
+``CZ1``, and ``CZ2``. Three formats are accepted:
 
-# [Wavelength_in_AA] [Flux_nu] [Error_flux_nu]
+- **ascii** (any extension other than ``.fits`` or ``.asdf``): three columns,
 
-Units of flux and error need to be in f_nu with a magnitude zero point :math:`m_0=25`.
+  .. code-block:: text
 
-For grism spectra, users are asked to provide morphological parameters of the target to appropriately convolve spectral templates to the size of the source. 
-In the current version, gsf convolves model templates either with a 1-dimensional Moffat function,
+      # [wavelength in AA] [flux_nu] [error of flux_nu]
 
-.. math::
+  with flux and error in f_nu at the same zero point as the photometry (``MAGZP``).
 
-    f(r;\alpha,\gamma) =  A \Big[1+\Big({r^2\over{\gamma^2}}\Big)\Big]^{-\alpha}
+- **fits**: a binary table in extension 1 with columns ``wave``, ``flux``, and ``full_err``. Wavelengths in
+  micron are converted to Angstrom automatically. If the zero point differs from the photometry, give it by
+  ``MAGZP_SPEC``. Pixels with ``full_err <= 0`` are not used.
 
-or Gaussian,
+- **asdf**: a tree with ``wavelength`` (with units), ``flux``, and ``fluxvar`` (variance), under the object ID.
 
-.. math::
-    
-    f(r;\gamma) =  A \exp{\Big({-r^2\over{2\gamma^2}}\Big)}
 
-The parameters should be stored in the path speficied by ``MORP_FILE``, in the following format (ascii);
+Line-spread function
+~~~~~~~~~~~~~~~~~~~~
+Model templates are convolved to the resolution of the data, as selected by ``MORP``:
 
-# A gamma alpha
+- ``moffat`` or ``gauss`` (grism spectra): the templates are convolved with the 1-dimensional source
+  profile, a Moffat function,
 
-for both cases (i.e. put an arbitrary number for alpha if Gaussian). A is a normalization constant.
+  .. math::
+
+      f(r;\alpha,\gamma) =  A \Big[1+\Big({r^2\over{\gamma^2}}\Big)\Big]^{-\alpha}
+
+  or a Gaussian,
+
+  .. math::
+
+      f(r;\gamma) =  A \exp{\Big({-r^2\over{2\gamma^2}}\Big)}
+
+  with parameters read from ``MORP_FILE`` (in ``DIR_EXTR``; ``$ID`` in the name is replaced by the object ID),
+  an ascii file with columns ``A gamma alp`` (put any value for ``alp`` for a Gaussian), in pixels.
+
+- ``jwst-prism``, or ``nirspec_g140m``, ``nirspec_g140h``, ``nirspec_g235m``, ``nirspec_g235h``,
+  ``nirspec_g395m``, ``nirspec_g395h``: the templates are smoothed to the resolution curve of the JWST/NIRSpec
+  disperser (``config/jwst_nirspec_*_disp.fits``). With ``DIFF_CONV 1``, the convolution accounts for the
+  wavelength-dependent resolution of the templates themselves (slower).
+
+- Otherwise (e.g. slit spectra): the templates are convolved to the velocity dispersion ``VDISP`` (km/s), if given.
+
+The intrinsic resolution of the templates is set by ``SIG_TEMP`` (km/s; default 50).
+
+
+Far-IR photometry
+-----------------
+Far-IR fluxes are given in a separate catalog, ``CAT_BB_DUST``, in the same format as ``CAT_BB``, with
+filters listed in ``FIR_FILTER``. They are fitted with a modified blackbody when ``TDUSTMIN``,
+``TDUSTMAX``, and ``DELTDUST`` are given (see :doc:`templates`).

@@ -170,75 +170,36 @@ def validate_and_save_tree(tree, file_out, dir_tmp='templates/', keys=['spec','M
 def make_templates_z0(MB, lammin=100, lammax=160000, tau_lim=0.001, force_no_neb=False, Zforce=None, f_mp=True,
                 smooth_uv=False):
     """
-    Generate default stellar population synthesis templates at z=0 using FSPS.
-    This function creates a comprehensive library of stellar population templates
-    at redshift zero, incorporating various metallicities, ages, and star formation
-    histories. The templates include stellar spectra, mass-to-light ratios, and
-    Lick indices.
+    Generate stellar population templates at z=0 with FSPS.
+
+    Templates are made for each metallicity, age bin, and star formation timescale (``TAU0``),
+    together with mass-to-light ratios and Lick indices, and nebular and AGN components.
+    The result is saved to ``spec_all.asdf`` (or ``spec_all_Z<Zforce>.asdf``) in ``MB.DIR_TMP``.
+
+    Parameters
+    ----------
     MB : gsf.fitting.Mainbody
-        Mainbody class instance containing configuration attributes including:
-        - nimf : int
-            Initial mass function type
-        - age : array-like
-            Age grid points (Gyr)
-        - tau0 : array-like
-            Star formation timescale grid (Gyr)
-        - fneb : bool
-            Flag for nebular emission inclusion
-        - Zall : array-like
-            Metallicity grid points
-        - cosmo : astropy.cosmology
-            Cosmology instance
-        - DIR_TMP : str
-            Output directory path
-        - logUs : array-like
-            Ionization parameter grid
-        - AGNTAUs : array-like
-            AGN optical depth grid
-        - fagn : bool
-            Flag for AGN inclusion
-        - logger : logging.Logger
-            Logger instance
-        Minimum rest-frame wavelength of template (Angstrom). Default: 100
-        Maximum rest-frame wavelength of template (Angstrom). Default: 160000
-        Maximum tau value for SSP approximation (Gyr). Default: 0.001
+        Main class, with the configuration attributes (``nimf``, ``age``, ``tau0``, ``Zall``,
+        ``logUs``, ``AGNTAUs``, ``fagn``, ``DIR_TMP``, ...).
+    lammin : float, optional
+        Minimum rest-frame wavelength of the templates, in AA. Default 100.
+    lammax : float, optional
+        Maximum rest-frame wavelength of the templates, in AA. Default 160000.
+    tau_lim : float, optional
+        Width of the star formation, in Gyr, used for SSPs (negative ``TAU0``). Default 0.001.
     force_no_neb : bool, optional
-        If True, exclude nebular emission templates. Default: False
-    Zforce : float or None, optional
-        If specified, generate templates only for this metallicity value.
-        Default: None (generate for all metallicities)
+        If True, nebular templates are made only if ``MB.fneb``. Default False (always made).
+    Zforce : float, optional
+        If given, templates are made only for this metallicity.
     f_mp : bool, optional
-        Enable multiprocessing flag. Default: True
+        Not used.
     smooth_uv : bool, optional
-        Experimental flag to smooth stellar spectra in rest-frame UV
-        (lambda < 3000 Angstrom) to reduce wiggles. Default: False
-    Returns
-    -------
-    None
-        Saves ASDF format file containing template library with keys:
-        - wavelength : array
-            Rest-frame wavelength array (Angstrom)
-        - fspec_*_*_* : array
-            Flux spectra for each Z, age, and tau combination (L_sun/AA)
-        - flux_nebular_* : array
-            Nebular emission contribution spectra
-        - flux_agn_* : array
-            AGN contribution spectra
-        - ms_* : array
-            Stellar mass surviving for each age and metallicity
-        - Ls_* : array
-            Bolometric luminosity for each age and metallicity
-        - frac_mass_survive_* : array
-            Fraction of formed mass surviving
-        - Lick indices : array
-            Lick/IJ index values
+        Experimental; smooth young (<10 Myr) spectra below 3000 AA.
+
     Notes
     -----
-    - Automatically selects continuous SFH (sfh=1) or SSP (sfh=0) based on tau0
-    - For tau0=99, applies continuous age binning
-    - For tau0>0, applies fixed-width tau bins
-    - For tau0<0, applies single stellar population approximation
-    - Execution time scales with number of ages, metallicities, and SFH parameters
+    ``TAU0`` sets the star formation in each age bin: negative for SSPs, 99 for a continuous
+    SFH connecting the bins, or a fixed width (Gyr) otherwise.
     """
     import fsps
     nimf = MB.nimf
@@ -528,8 +489,8 @@ def make_templates_z0_tau(MB, lammin=100, lammax=160000, Zforce=None):
 
     Parameters
     ----------
-    :class:`gsf.fitting.Mainbody` : class
-        Mainbody class, that contains attributes.
+    MB : gsf.fitting.Mainbody
+        Main class, with the configuration attributes.
 
     lammin : float, optional
         Minimum value of the rest-frame wavelength of the template, in AA.
@@ -727,8 +688,8 @@ def make_templates_z0_bpass_v2p3(MB, lammin=100, lammax=160000, Zforce=None, Zsu
 
     Parameters
     ----------
-    :class:`gsf.fitting.Mainbody` : class
-        Mainbody class, that contains attributes.
+    MB : gsf.fitting.Mainbody
+        Main class, with the configuration attributes.
 
     lammin : float, optional
         Minimum value of the rest-frame wavelength of the template, in AA.
@@ -980,8 +941,8 @@ def make_templates_z0_bpass(MB, lammin=100, lammax=160000, Zforce=None, Zsun=0.0
 
     Parameters
     ----------
-    :class:`gsf.fitting.Mainbody` : class
-        Mainbody class, that contains attributes.
+    MB : gsf.fitting.Mainbody
+        Main class, with the configuration attributes.
 
     lammin : float, optional
         Minimum value of the rest-frame wavelength of the template, in AA.
@@ -1484,20 +1445,22 @@ def make_templates_z0_general(MB, lammin=100, lammax=160000, Zforce=None, Zsun=0
                       ):
     '''
     This is for the preparation of default template, with general templates, at z=0.
-    A list of templates (ascii) should be provided, with the following format:
-    # path logZ logT logU Ms
-    where logZ is metallicity (log, in units of Zsun), 
-    logT is the age (log, in units of Gyr),
-    Ms is the stellar mass per the template's flux, in Msun.
-    logU is only for nebular component; if set to -99, then the template is treated as stellar.
-    Each template file should have the following format:
-    # wave flux
+    A list of templates (``LIST_TEMP``; ascii or asdf) should be provided, with the columns::
+
+        file logZ logT logU Ms_form
+
+    where logZ is metallicity (log, in units of Zsun), logT is the age (log, in units of Gyr),
+    Ms_form is the stellar mass formed per template, in Msun, and logU is only for the nebular
+    component (-99 for stellar templates). Each template file is an ascii table with the columns::
+
+        wavelength flux
+
     Should be run before SED fitting.
 
     Parameters
     ----------
-    :class:`gsf.fitting.Mainbody` : class
-        Mainbody class, that contains attributes.
+    MB : gsf.fitting.Mainbody
+        Main class, with the configuration attributes.
 
     lammin : float, optional
         Minimum value of the rest-frame wavelength of the template, in AA.

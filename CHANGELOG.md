@@ -41,6 +41,10 @@ Python 3.13 / NumPy 2.x support, bug fixes, and speed-ups.
 - `get_template` no longer modifies the template library's wavelength column in place.
 - `write_param` wrote the nebular posterior (`Aneb`, `logU`) into the AGN columns (`Aagn`, `AGNTAU`).
 - A user-supplied `DELAGNTAU` was ignored (replaced by 1.0).
+- `NORDER_SFH_PRIOR` in the input file had no effect (the SFH prior was enabled only through `run_gsf_all`).
+- `FNELD 0`/`2` (Powell/leastsq) were read as strings and silently ran Nelder-Mead.
+- `F_MDYN 1` (not implemented) crashed during sampling; it is now ignored with a warning.
+- `CAT_BB_IND` and `EAZY_PZ` are now recognized input keywords (no spurious warning).
 - `f_plot_resid=True`, `self.dict_model += {...}`, `fplt=6`, NWALK < 2*ndim (now raised automatically),
   a corner plot of a chain without spread, and several debugging leftovers (`hoge`, `error`) that raised
   `NameError` now behave sensibly.

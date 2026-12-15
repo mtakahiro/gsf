@@ -3,34 +3,64 @@
 Fitting process
 ===============
 
-Fitting process (Execution flag = 2)
+Fitting (execution flag 2)
+--------------------------
+1. **Initial parameters.** gsf first fits the data with a minimizer (``FNELD``), starting from each
+   metallicity on the grid, and keeps the best fit. If redshift, nebular, AGN, or dust parameters are free,
+   they are added and the fit is refined.
+
+2. **Preliminary redshift fit.** With ``F_ZMC 1``, gsf fits the redshift (and, with spectra, the spectral
+   normalizations ``CZ0``, ``CZ1``, ``CZ2``) with a short MCMC (``NMCZ``, ``NWALKZ``), using the best-fit model.
+   With ``ZVIS 1``, it shows the result and asks whether to continue.
+
+3. **Sampling** of the posterior (``MC_SAMP``):
+
+   - ``EMCEE`` (default): `emcee <https://emcee.readthedocs.io>`__ with differential-evolution moves, ``NWALK``
+     walkers for ``NMC`` steps. The first half of the chain is discarded as burn-in and the rest is thinned
+     by 10. If the chain converges earlier (checked with the autocorrelation time every
+     max(``NMC``/10, 1000) steps), sampling stops there.
+   - ``ZEUS``: the ensemble slice sampler `zeus <https://zeus-mcmc.readthedocs.io>`__.
+   - ``NEST``: nested sampling with `dynesty <https://dynesty.readthedocs.io>`__, with ``NMC`` live points.
+     The run stops when the remaining evidence is below 0.01 or at 20 x ``NMC`` iterations, whichever comes
+     first (a warning is issued in the latter case).
+
+   With ``NCPU`` > 1, the likelihood is evaluated in parallel (emcee and zeus).
+
+
+Likelihood
+----------
+For each data point :math:`i`, the residual is
+
+.. math::
+    \mathrm{resid}_i = (f_{\mathrm{model},i} - f_{\mathrm{obs},i}) / \sigma_i
+
+where :math:`\sigma_i` is the 1-sigma error (inflated as :math:`\sigma_i^2 = \sigma_{\mathrm{obs},i}^2 + f^2 f_{\mathrm{model},i}^2`
+if ``F_ERR`` is 1). The log likelihood is
+
+.. math::
+    \ln \mathcal{L} = -0.5 \left[ \sum_{i} \left( \mathrm{resid}_i^2 + \ln (2 \pi \sigma_i^2) \right) - 2 \chi_\mathrm{nd} \right]
+
+where the sum runs over data points with positive flux and error, and :math:`\chi_\mathrm{nd}` adds the
+contribution from photometric non-detections (:math:`f/\sigma \le \mathrm{SNLIM}`; if ``USE_UPLIM`` is 1).
+Note that a non-detection with positive flux enters both terms.
+
+.. math::
+    \chi_\mathrm{nd} = \sum_{j} \ln \left( \sqrt{ \frac{\pi}{2}} \sigma_j
+    \left[1 + \mathrm{erf} \left(\frac{\sigma_j - f_{\mathrm{model},j}}{\sqrt{2}\sigma_j}\right) \right] \right)
+
+with :math:`\sigma_j = \sigma_{\mathrm{obs},j}/\mathrm{SNLIM}`.
+See the appendix of `Sawicki (2012) <https://ui.adsabs.harvard.edu/abs/2012PASP..124.1208S/abstract>`__ for the
+derivation.
+
+The log posterior is
+
+.. math::
+    \ln P = \ln \mathcal{L} + \ln \pi(\theta)
+
+where :math:`\pi(\theta)` is the prior (see :doc:`prior`).
+
+
+Plots and summary (execution flag 3)
 ------------------------------------
-
-gsf fits synthetic data points (generated from model templates) to input observed data points 
-based on minimization of the following equation (as in posterior_flexible.py);
-
-.. math::
-    resid_i = (f_\mathrm{model,i} - f_\mathrm{obs,i}) / \sigma_\mathrm{obs,i}
-
-where :math:`i` runs over :math:`n` data points, and :math:`f` as flux and :math:`\sigma` as 1-sigma error.
-
-Then, log likelihood is calculated as;
-
-.. math::
-    lnlike =  -0.5 \left[ \sum_{i}^{n} \left( resid_i^2 + ln (2 \pi \sigma_i^2) \right) - 2 \chi_\mathrm{ln\ nd} \right]
-
-where :math:`\chi_\mathrm{ln\ nd}` add the contribution from non-detection data points (:math:`f/\sigma<SN_\mathrm{limit}`);
-
-.. math::
-    \chi_\mathrm{ln\ nd} = \sum_{i}^{n} ln \left( \sqrt{ \frac{\pi}{2}} \sigma_\mathrm{obs,i} 
-    \left(1 + \mathrm{erf} (\frac{\sigma_i SN_\mathrm{limit} - f_\mathrm{model,i}}{\sqrt{2}\sigma_i}) \right) \right)
-
-where erf is the error function. (See Appendix in `Sawicki 2012 <https://ui.adsabs.harvard.edu/abs/2012PASP..124.1208S/abstract>`__ for the mathematical proof for the non-detection part.)
-
-
-Then log posterior is calculated by;
-
-.. math::
-    lnpost = lnlike + lnprior
-
-where lnprior is log prior (see :doc:`prior`).
+gsf draws random samples from the chain to calculate the posterior of derived quantities (stellar mass, SFH,
+UV magnitude and slope, line fluxes, etc.), and writes the files and figures described in :doc:`output`.

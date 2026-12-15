@@ -77,22 +77,6 @@ gsf.minimizer module
    :show-inheritance:
    :undoc-members:
 
-gsf.plot\_sed module
---------------------
-
-.. automodule:: gsf.plot_sed
-   :members:
-   :show-inheritance:
-   :undoc-members:
-
-gsf.plot\_sfh module
---------------------
-
-.. automodule:: gsf.plot_sfh
-   :members:
-   :show-inheritance:
-   :undoc-members:
-
 gsf.posterior\_flexible module
 ------------------------------
 

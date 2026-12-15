@@ -1,3 +1,10 @@
+# Documentation build (Read the Docs). The runtime dependencies are installed so
+# that the API reference can import the modules; python-fsps is mocked.
+sphinx
+sphinx_rtd_theme
+sphinx_automodapi
+myst-parser
+setuptools_scm
 asdf
 astropy
 colorama
@@ -5,12 +12,11 @@ corner
 dust_extinction
 emcee
 lmfit
-numdifftools
+matplotlib
 multiprocess
-numpy>=1.21
+numpy
 pandas
-pytest
-scipy>=1.5.1
+pyyaml
+scipy
 specutils
-sphinx_automodapi
-sphinx_rtd_theme
+zeus-mcmc

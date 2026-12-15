@@ -1,0 +1,8 @@
+/* Let long descriptions in tables wrap instead of scrolling horizontally. */
+.wy-table-responsive table td,
+.wy-table-responsive table th {
+    white-space: normal;
+}
+.wy-table-responsive {
+    overflow: visible;
+}

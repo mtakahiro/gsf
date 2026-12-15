@@ -11,7 +11,6 @@
 # documentation root, use os.path.abspath to make it absolute, like shown here.
 #
 import os
-import os
 import sys
 
 # Ensure the project root is on sys.path so autodoc can import the package
@@ -20,18 +19,21 @@ try:
     import sphinx_rtd_theme
 except Exception:
     sphinx_rtd_theme = None
-def setup(app):
-   app.add_css_file('css/custom.css')
 
 
 # -- Project information -----------------------------------------------------
 
 project = 'gsf'
-copyright = '2017-2025, Takahiro Morishita'
+copyright = '2017-2026, Takahiro Morishita'
 author = 'Takahiro Morishita'
 
-# The full version, including alpha/beta/rc tags
-release = '2.0.0'
+# The full version, from the git tags (as for the package itself).
+try:
+    from setuptools_scm import get_version
+    release = get_version(root='..', relative_to=__file__)
+except Exception:
+    release = 'dev'
+version = release.split('+')[0]
 
 master_doc = 'index'
 
@@ -49,27 +51,20 @@ extensions = [
     "sphinx_automodapi.automodapi",
     'sphinx.ext.coverage',
     'sphinx.ext.autosectionlabel',
+    'myst_parser',
 ]
 # Prefer the RTD theme if available
 html_theme = "sphinx_rtd_theme" if sphinx_rtd_theme is not None else "alabaster"
 
-# Mock heavy runtime imports during autodoc so docs can be built without
-# installing every optional dependency. Add module names here if they cause
-# import-time side effects or are not available in the build environment.
+# The runtime dependencies are installed for the docs build (docs/requirements.txt).
+# Only python-fsps (needs the FSPS data files) and optional samplers are mocked.
 autodoc_mock_imports = [
-    'matplotlib',
-    'matplotlib.pyplot',
-    'colorama',
-    'corner',
-    'emcee',
-    'zeus',
-    'pandas',
-    'astropy',
-    'asdf',
-    'lmfit',
-    'pkg_resources',
-    'scipy',
+    'fsps',
+    'dynesty',
 ]
+autosectionlabel_prefix_document = True
+# Docstrings use 'Purpose'/'Parameters' headings repeatedly; do not warn about duplicate labels.
+suppress_warnings = ['autosectionlabel.*', 'myst.header']
 
 numpydoc_show_class_members = False
 
@@ -80,7 +75,7 @@ templates_path = ['_templates']
 # You can specify multiple suffix as a list of string:
 #
 # source_suffix = ['.rst', '.md']
-source_suffix = '.rst'
+source_suffix = {'.rst': 'restructuredtext', '.md': 'markdown'}
 
 
 # The master toctree document.
@@ -102,7 +97,8 @@ exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
 # Add any paths that contain custom static files (such as style sheets) here,
 # relative to this directory. They are copied after the builtin static files,
 # so a file named "default.css" will overwrite the builtin "default.css".
-#html_static_path = ['_static']
+html_static_path = ['_static']
+html_css_files = ['custom.css']
 
 
 
@@ -178,7 +174,7 @@ man_pages = [
 #  dir menu entry, description, category)
 texinfo_documents = [
     (master_doc, 'gsf', 'gsf Documentation',
-     author, 'Takahiro Motishita', 'One line description of project.',
+     author, 'gsf', 'Flexible SED fitting for galaxies.',
      'Miscellaneous'),
 ]
 

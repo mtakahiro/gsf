@@ -169,7 +169,7 @@ class Mainbody(GsfBase):
                       'CAT_BB', 'CAT_BB_DUST', 'SNLIM',
                       'MORP', 'MORP_FILE', 
                       'SPEC_FILE', 'DIR_EXTR', 'MAGZP_SPEC', 'UNIT_SPEC', 'DIFF_CONV', 
-                      'CZ0', 'CZ1', 'CZ2', 'LINE', 'PA', ],
+                      'CZ0', 'CZ1', 'CZ2', 'LINE', 'PA', 'CAT_BB_IND', 'EAZY_PZ'],
 
             'Misc' : ['CONFIG', 'DIR_OUT', 'FILTER', 'SKIPFILT', 'FIR_FILTER', 'DIR_FILT', 'USE_UPLIM']
 
@@ -347,8 +347,13 @@ class Mainbody(GsfBase):
         if not os.path.exists(self.DIR_TMP):
             os.mkdir(self.DIR_TMP)
 
-        # Minimization;
+        # Minimization; 0=powell, 1=nelder, 2=leastsq, or an lmfit method name.
         self.fneld = self.inputs['FNELD']
+        try:
+            # Values are read as strings; '0'/'1'/'2' were never matched (lmfit then fell back to Nelder-Mead).
+            self.fneld = int(self.fneld)
+        except (TypeError, ValueError):
+            pass
 
         # Number of processes for sampling;
         try:
@@ -364,6 +369,11 @@ class Mainbody(GsfBase):
             else:
                 self.f_Mdyn = False
         except:
+            self.f_Mdyn = False
+
+        if self.f_Mdyn:
+            # The dynamical-mass prior is not implemented (the posterior needs the stellar mass of each sample).
+            self.logger.warning('`F_MDYN` is not supported in this version and is ignored.')
             self.f_Mdyn = False
 
         if self.f_Mdyn:
@@ -2047,6 +2057,11 @@ class Mainbody(GsfBase):
         # Number of processes for sampling;
         if ncpu is None:
             ncpu = self.ncpu
+
+        # SFH smoothness prior requested in the input file (NORDER_SFH_PRIOR);
+        if self.f_prior_sfh:
+            f_prior_sfh = True
+            norder_sfh_prior = self.norder_sfh_prior
 
         # Check Main Body;
         self.check_mainbody()
