@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Packaging
+- On PyPI as `gsf-sed` (`pip install gsf-sed`); the import name stays `gsf`. The name `gsf` on PyPI belongs to an
+  unrelated project. Publishing to PyPI runs again when a GitHub release is published.
+
 ### Filters and data files
 - Nothing needs to be set to find gsf's data files: they are installed with it (the `GSF` environment variable
   and `CONFIG` still work, but are no longer needed or documented as a setup step).

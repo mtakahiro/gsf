@@ -7,7 +7,7 @@ requires = [
 build-backend="setuptools.build_meta"
 
 [project]
-name="gsf"
+name="gsf-sed"
 requires-python=">=3.13"
 authors = [
     {name = "Morishita Takahiro", email = "morishita@astr.tohoku.ac.jp"},
