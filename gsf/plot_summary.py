@@ -288,14 +288,8 @@ def plot_sed_summary(file_asdf, file_out=None, snlim=1.0, nsigma_limit=1.0, show
         axr.axhline(0, color=COL_MODEL, lw=0.8, zorder=1)
         axr.plot(wo[det], chi[det], ls='', marker='o', ms=4.5, color=COL_DATA, mec='white', mew=0.5, zorder=3)
         cmax = np.nanmax(np.abs(chi[det])) if det.any() else 3
-        ylimr = max(3.0, min(np.ceil(cmax * 1.2), 15))
-        out_r = det & (np.abs(chi) > ylimr)
-        # Points beyond the panel: an arrow at the edge pointing the way the point went, with its value.
-        for w_, c_ in zip(wo[out_r], chi[out_r]):
-            sgn = np.sign(c_)
-            axr.plot(w_, sgn * ylimr * 0.8, ls='', marker='^' if sgn > 0 else 'v', ms=5, color=COL_DATA, zorder=3)
-            axr.annotate(('%+.0f'%c_).replace('-', '\u2212'), (w_, sgn * ylimr * 0.8), xytext=(5, 0), textcoords='offset points',
-                         ha='left', va='center', fontsize=7, color=COL_DATA)
+        # The range always holds every point, so no point is drawn at the edge as a marker.
+        ylimr = max(3.0, np.ceil(cmax * 1.15))
         axr.set_ylim(-ylimr, ylimr)
         axr.set_ylabel('(Obs. $-$ model)/$\\sigma$', fontsize=8)
         axr.yaxis.set_major_locator(ticker.MaxNLocator(3, symmetric=True, integer=True))
