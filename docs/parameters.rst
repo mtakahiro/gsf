@@ -163,7 +163,7 @@ Output and configuration
      - Directory for the output files; created if it does not exist. Default ``./``.
    * - ``CONFIG``
      - str
-     - Configuration directory with ``filter/`` and other data files. Default ``$GSF/config/``.
+     - Configuration directory with ``filter/`` and other data files. Default ``$GSF/config/`` if ``GSF`` is set, otherwise the files installed with gsf.
    * - ``DIR_FILT``
      - str
      - Ignored; filters are read from ``CONFIG``.

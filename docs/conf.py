@@ -47,7 +47,6 @@ master_doc = 'index'
 extensions = [
     'sphinx.ext.autodoc',
     'sphinx.ext.napoleon',
-    "sphinx_rtd_theme",
     "sphinx_automodapi.automodapi",
     'sphinx.ext.coverage',
     'sphinx.ext.autosectionlabel',

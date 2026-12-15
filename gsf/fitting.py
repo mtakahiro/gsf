@@ -31,22 +31,12 @@ from .function import check_line_man, check_line_cz_man, calc_Dn4, savecpkl, get
 from .zfit import check_redshift,get_chi2
 from .write_param import get_param
 # from .function_class import Func
-from .minimizer import Minimizer
 from .posterior_flexible import Post
 from .function_igm import get_XI
 from .function_class import IGM_MODELS
 
 from .Logger.GsfBase import GsfBase
-try:
-    GSF = os.environ['GSF']
-except KeyError:
-    # Fall back to the directory that contains the package (i.e. the repository root),
-    # where `config/` lives for a source checkout.
-    GSF = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    print("!! GSF is not set. Using %s. Make sure you have set GSF to the path of your GSF repository;\n\
-          `export GSF=/your/Github/gsf-directory/`\
-          where you can see the `config/` directory."%GSF)
-
+from .paths import get_config_dir
 ############################
 py_v = (sys.version_info[0])
 if py_v > 2:
@@ -114,7 +104,7 @@ class Mainbody(GsfBase):
         import gsf
         DIR_GSF = gsf.__path__[0]
         if configurationfile == None:
-            configurationfile = f"{GSF}/config/config.yaml"
+            configurationfile = os.path.join(get_config_dir(), 'config.yaml')
         super().__init__(configurationfile)
         self.outdir = pathlib.Path('/tmp/logs/')
         self.outdir.mkdir(parents=True, exist_ok=True)
@@ -268,7 +258,7 @@ class Mainbody(GsfBase):
         try:
             self.config_path = self.inputs['CONFIG']
         except:
-            self.config_path = os.path.join(GSF, 'config/')
+            self.config_path = get_config_dir()
             self.logger.info('CONFIG is set to %s'%self.config_path)
 
         # Magzp;

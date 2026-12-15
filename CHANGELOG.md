@@ -54,6 +54,18 @@ All notable changes to this project will be documented in this file.
 ### Removed
 - Unused lines in the Dijkstra, Mason & Gronke and Madau IGM functions.
 
+### Packaging
+- The data files in `config/` (filters, IGM coefficients, NIRSpec dispersion files, `config.yaml`) are
+  installed with the package, so a regular `pip install .` works without setting `GSF`. `GSF` still takes
+  precedence when it points to a directory with `config/`. The lookup is in `gsf.paths.get_config_dir()`.
+- `requirements.txt` lists the same runtime dependencies as `pyproject.toml` (a test checks this). It no
+  longer installs gsf from GitHub, and no longer includes pytest, sphinx_automodapi or numdifftools.
+- Removed `cibuildwheel` and `gitpython` from the build requirements.
+- Removed `gsf/minimizer.py`, an unused copy of lmfit's minimizer (broken on NumPy 2).
+- Docs: `sphinx_rtd_theme` is no longer loaded as an extension, so the alabaster fallback works.
+- CI builds the wheel and runs a smoke test of the installed package without `GSF`.
+- Example input: removed `DIR_FILT`, which is ignored.
+
 ## v2.1.0 - 2026-12-14
 
 Python 3.13 / NumPy 2.x support, bug fixes, and speed-ups.
