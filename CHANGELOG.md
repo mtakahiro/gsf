@@ -18,6 +18,18 @@ All notable changes to this project will be documented in this file.
 - No "Welcome to gsf" message on import. Fatal errors are logged and exit with status 1.
 
 ### Plots
+- New default figures, drawn by the new module `gsf.plot_summary` from `gsf_<ID>.asdf` (same file names as before):
+  - SED (`gsf_spec_<ID>.png`): flux density in µJy on log axes with AB magnitudes on the right and rest-frame
+    wavelength on top; the posterior model (median and 16–84%), the model without dust, the model in each band,
+    upper limits as arrows, grey filter curves, a residual panel in units of sigma, and the key parameters
+    with uncertainties in the header.
+  - SFH (`gsf_sfh_<ID>.png`): SFR per age bin and stellar mass against lookback time, with a redshift axis
+    and the time before the Big Bang greyed out; a metallicity panel when metallicity varies between bins.
+  - Corner (`gsf_corner_<ID>.png`): readable parameter names (e.g. log A at 0.3 Gyr), 1 and 2σ filled
+    contours, the median and 16–84% range above each histogram.
+  - Chain (`gsf_chain_<ID>.png`): walker traces with the median across walkers and the burn-in shaded.
+  - The figures can be redrawn without refitting, e.g. `plot_sed_summary('output/gsf_43114.asdf')`.
+    `run_gsf_all(..., plot_style='classic')` keeps the figures of gsf 2.1.
 - Figures look the same on Linux, macOS and Windows: text and math labels both use STIX, which ships with
   matplotlib. Before, the font family was spelled `StixGeneral` and math used DejaVu Sans, so labels
   mixed two typefaces and `Å` was drawn as `A` on systems without the font installed under that name.

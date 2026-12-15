@@ -2290,7 +2290,15 @@ class Mainbody(GsfBase):
                 flat_samples = sampler.get_chain(discard=nburn, thin=10, flat=True)
 
                 # Plot for chain.
-                if f_plot_chain:
+                if f_plot_chain and getattr(self, 'plot_style', 'summary') != 'classic':
+                    from .plot_summary import plot_chain
+                    labels = [key for key in out.params.valuesdict() if out.params[key].vary]
+                    try:
+                        plot_chain(sampler.get_chain(), labels, '%s/gsf_chain_%s.png'%(self.DIR_OUT, self.ID),
+                                   nburn=nburn, ages=getattr(self, 'age', None))
+                    except Exception as e:
+                        self.logger.warning('Chain plot failed: %s'%e)
+                elif f_plot_chain:
                     _, axes = plt.subplots(self.ndim, figsize=(10, 7), sharex=True)
                     samples = sampler.get_chain()
                     labels = []
@@ -2463,7 +2471,14 @@ class Mainbody(GsfBase):
             ####################
             # MCMC corner plot.
             ####################
-            if cornerplot:
+            if cornerplot and getattr(self, 'plot_style', 'summary') != 'classic':
+                from .plot_summary import plot_corner
+                try:
+                    plot_corner(flatchain, var_names, self.DIR_OUT + 'gsf_corner_' + self.ID + '.png',
+                                truths=[params_value[par] for par in var_names], ages=getattr(self, 'age', None))
+                except Exception as e:
+                    self.logger.warning('Corner plot failed: %s'%e)
+            elif cornerplot:
                 levels = [0.68, 0.95, 0.997]
                 quantiles = [0.01, 0.99]
                 val_truth = []

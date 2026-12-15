@@ -94,7 +94,7 @@ def run_gsf_all(parfile, fplt, cornerplot=True, f_plot_chain=True, f_Alog=True, 
     f_shuffle=False, amp_shuffle=1e-2, Zini=None, tau_lim=0.001,
     skip_sfh=False, f_fancyplot=False, skip_zhist=False, f_sfh_yaxis_force=True, tset_SFR_SED=0.1, 
     nthin=1, delwave=1, f_plot_resid=False, scale=None, f_plot_filter=True,
-    mmax_param:int=1000, verbose=False,
+    mmax_param:int=1000, verbose=False, plot_style:str='summary',
     ):
     '''
     Purpose
@@ -106,6 +106,9 @@ def run_gsf_all(parfile, fplt, cornerplot=True, f_plot_chain=True, f_Alog=True, 
     delwave : float
         If >0, the input templates get smoothing to delwave. 
         For fsps, this seems to be critical, so it has the same delwave over the template wavelength range.
+    plot_style : str
+        'summary' (default): SED, SFH, corner and chain figures drawn by `gsf.plot_summary`.
+        'classic': the figures of gsf 2.1 and earlier.
     '''
     if not verbose:
         import warnings
@@ -130,6 +133,7 @@ def run_gsf_all(parfile, fplt, cornerplot=True, f_plot_chain=True, f_Alog=True, 
                 h.setLevel(logging.DEBUG)
 
     from . import __version__
+    MB.plot_style = plot_style
     MB.logger.info('gsf %s | %s | target %s | starting at step %d'%(__version__, parfile, MB.ID, fplt))
 
     # Register some params;
@@ -266,6 +270,9 @@ def run_gsf_all(parfile, fplt, cornerplot=True, f_plot_chain=True, f_Alog=True, 
                 dust_model=MB.dust_model, DIR_TMP=MB.DIR_TMP, f_label=f_label, f_fill=f_fill, 
                 f_fancyplot=f_fancyplot, f_plot_resid=f_plot_resid, scale=scale, f_plot_filter=f_plot_filter)
 
+        if not skip_sfh and plot_style != 'classic':
+            _plot_summary_figures(MB)
+
     if fplt == 6:
         # The physical-parameter corner plot (plot_sed.plot_corner_physparam_summary)
         # was removed from the package; see `gsf_corner_<ID>.png` from the fitting step instead.
@@ -275,6 +282,21 @@ def run_gsf_all(parfile, fplt, cornerplot=True, f_plot_chain=True, f_Alog=True, 
         MB.logger.info('Done. Results are in %s'%os.path.abspath(MB.DIR_OUT))
 
     return MB
+
+
+def _plot_summary_figures(MB):
+    '''SED and SFH figures from gsf_<ID>.asdf; they replace the classic PNGs of the same names.'''
+    from .plot_summary import plot_sed_summary, plot_sfh_summary
+    file_asdf = os.path.join(MB.DIR_OUT, 'gsf_%s.asdf'%MB.ID)
+    if not os.path.exists(file_asdf):
+        MB.logger.warning('%s not found; keeping the classic SED and SFH figures.'%file_asdf)
+        return
+    try:
+        plot_sed_summary(file_asdf, snlim=getattr(MB, 'SNlim', 1.0))
+        plot_sfh_summary(file_asdf, cosmo=getattr(MB, 'cosmo', None))
+    except Exception as e:
+        MB.logger.warning('Summary figures failed (%s); keeping the classic SED and SFH figures.'%e)
+        MB.logger.debug('Summary figure error', exc_info=True)
 
 
 if __name__ == "__main__":
