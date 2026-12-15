@@ -4,9 +4,10 @@ import os
 import numpy as np
 
 import gsf
+from gsf.paths import get_config_dir
 from gsf.function import filconv, filconv_fast, filter_grid, band_average
 
-CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(gsf.__file__))), 'config')
+CONFIG = get_config_dir() # installed package or source tree
 DIR_FILT = os.path.join(CONFIG, 'filter', '')
 FILTS = ['1', '4', '6', '203', '205', '209', '18']
 

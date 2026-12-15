@@ -99,7 +99,7 @@ redshift. A filter that covers the Lyman break, or a steep part of the
 attenuation curve, therefore sees the transmission averaged over its band, not the value at its central
 wavelength. Spectra are evaluated pixel by pixel, at the rest-frame wavelength of each pixel.
 
-Before v2.2, :func:`gsf.function.filconv` summed over the template pixels inside each filter, with the filter
+Before v2.1.1, :func:`gsf.function.filconv` summed over the template pixels inside each filter, with the filter
 curve taken at the nearest point. On coarse templates (large ``--delwave``) this was inaccurate where the
 spectrum is steep: by up to 10% in the rest-frame far-UV in the example, against 0.14% now.
 

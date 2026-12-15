@@ -60,7 +60,7 @@ the posterior-median model, with the data and the likelihood used in the fit (se
    * - ``CHI2_INI``, ``CHI2NU_INI``
      - Chi-square and reduced chi-square of the initial least-squares fit.
 
-(Before v2.2, ``CHI2`` and ``CHI2NU`` were those of the initial fit, and ``BIC`` was not computed.) The SED plot
+(Before v2.1.1, ``CHI2`` and ``CHI2NU`` were those of the initial fit, and ``BIC`` was not computed.) The SED plot
 and ``gsf_<ID>.asdf`` give a chi-square computed in the plotting step, for the model of the median SED.
 
 Reading the results in Python:
