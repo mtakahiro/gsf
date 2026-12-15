@@ -51,10 +51,11 @@ excess over the model is reported, e.g. for bands boosted by strong emission lin
 
 Filter response curves
 ----------------------
-Filter IDs in ``FILTER`` correspond to response curve files, ``<ID>.fil``, in the ``filter/``
-subdirectory of the configuration directory (``$GSF/config/filter/`` by default, or ``CONFIG``).
-For example, filter ``205`` is read from ``205.fil``. The standard set of curves (from EAZY) is included
-in the repository. You can add your own, in the format:
+Filter IDs in ``FILTER`` correspond to response curve files, ``<ID>.fil``: filter ``205`` is read from
+``205.fil``. The standard set of curves (from EAZY) is installed with gsf. To use a filter that is not in it,
+or your own version of one, put its curve in a folder and give that folder as ``DIR_FILT`` in the input file
+(e.g. ``DIR_FILT ./my_filters/``). gsf looks there first and takes any other filter from its own set, so the
+folder needs only the curves you add. The format is:
 
 .. code-block:: text
 

@@ -101,7 +101,7 @@ Data
      - Broadband photometric catalog (see :doc:`input`).
    * - ``FILTER``
      - str
-     - Comma-separated filter IDs, matching ``<ID>.fil`` in ``$GSF/config/filter/``. If not given, all ``F<ID>`` columns of ``CAT_BB`` are used.
+     - Comma-separated filter IDs, matching the response curves ``<ID>.fil`` (see :ref:`Filter`). If not given, all ``F<ID>`` columns of ``CAT_BB`` are used.
    * - ``SKIPFILT``
      - str
      - Comma-separated filter IDs that are fitted only as upper limits at their measured flux (e.g. bands with strong line emission).
@@ -176,12 +176,12 @@ Output and configuration
    * - ``DIR_OUT``
      - str
      - Directory for the output files; created if it does not exist. Default ``./``.
-   * - ``CONFIG``
-     - str
-     - Configuration directory with ``filter/`` and other data files. Default ``$GSF/config/`` if ``GSF`` is set, otherwise the files installed with gsf.
    * - ``DIR_FILT``
      - str
-     - Ignored; filters are read from ``CONFIG``.
+     - Folder with your own filter response curves (``<ID>.fil``). Looked up first; any filter not in it is taken from the curves installed with gsf. See :ref:`Filter`.
+   * - ``CONFIG``
+     - str
+     - Rarely needed: a full replacement for gsf's data folder (``filter/``, IGM coefficients, ...). Default: the files installed with gsf (or ``$GSF/config/`` if the environment variable ``GSF`` is set, as in earlier versions). For extra filters, use ``DIR_FILT``.
 
 Redshift
 --------

@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Filters and data files
+- Nothing needs to be set to find gsf's data files: they are installed with it (the `GSF` environment variable
+  and `CONFIG` still work, but are no longer needed or documented as a setup step).
+- `DIR_FILT` (previously ignored) is a folder with your own filter curves (`<ID>.fil`): gsf looks there first and
+  takes every other filter from its own set, so the folder needs only the curves you add or replace. Before,
+  adding a filter meant copying the whole `config/` folder and pointing `GSF` or `CONFIG` at it.
+- A missing filter curve gives an error that names the file and says to put it in `DIR_FILT`.
+
 ## v2.2.0 - 2026-12-15
 
 Fits are fast again (the photometry model of v2.1.1, without its cost), figures are made 2x faster with half

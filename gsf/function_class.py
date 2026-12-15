@@ -24,6 +24,8 @@ def _get_zmc(par, zdefault):
     return float(getattr(zmc, 'value', zmc))
 
 
+from .paths import filter_file
+
 IGM_MODELS = ('INOUE', 'DIJKSTRA')
 
 
@@ -191,7 +193,7 @@ class _ModelProjection():
         lam_full = np.zeros(0) if lib_all is None else _sorted_spectrum(lib_all[:,1], lib_all[:,1])[0]
         lams, ws, fids, lmins, lmaxs = [], [], [], [], []
         for kk, b in enumerate(filts):
-            fd = np.loadtxt(MB.DIR_FILT + '%s.fil'%b, comments='#')
+            fd = np.loadtxt(filter_file(b, MB.DIR_FILT), comments='#')
             lfil, ffil = _sorted_filter(fd[:,1], fd[:,2])
             lam, w = filter_grid(lfil, ffil, dlam_spec=_pixel_in_band(lam_full, lfil[0], lfil[-1]))
             lams.append(lam); ws.append(w); fids.append(np.full(len(lam), kk))
