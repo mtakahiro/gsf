@@ -13,8 +13,8 @@ gsf writes the following files to ``DIR_OUT`` (``<ID>`` is the object ID).
      - Content
    * - ``gsf_params_<ID>.fits``, ``.asdf``
      - 16th/50th/84th percentiles of the fitting parameters (amplitudes, metallicity, Av, redshift, nebular, AGN,
-       and dust parameters) and the stellar mass. The fits header also includes the chi-square and the
-       calculation time.
+       and dust parameters) and the stellar mass. The header (``meta`` in the asdf file) also includes the
+       goodness of fit and the calculation time; see `Goodness of fit`_.
    * - ``gsf_chain_<ID>.cpkl``
      - The MCMC chain (a pickled dictionary; ``chain`` is a pandas DataFrame with one column per free parameter),
        already burnt in and thinned.
@@ -30,6 +30,38 @@ gsf writes the following files to ``DIR_OUT`` (``<ID>`` is the object ID).
      - Corner plot and traces of the chain.
    * - ``zprob_<ID>.txt``
      - Redshift probability from the preliminary redshift fit.
+
+Goodness of fit
+---------------
+
+The header of ``gsf_params_<ID>.fits`` (and ``meta`` of ``gsf_params_<ID>.asdf``) gives the goodness of fit of
+the posterior-median model, with the data and the likelihood used in the fit (see :doc:`fitting`):
+
+.. list-table::
+   :widths: 12 30
+   :header-rows: 1
+
+   * - Key
+     - Content
+   * - ``CHI2``
+     - Sum of the squared residuals of the detections.
+   * - ``CHI2_ND``
+     - -2 x the upper-limit term of Sawicki (2012) for the non-detections (``USE_UPLIM 1``).
+   * - ``NDET``, ``NND``
+     - Numbers of detections and non-detections in the likelihood.
+   * - ``DOF``
+     - ``NDET`` + ``NND`` - ``NDIM`` (the number of free parameters).
+   * - ``CHI2NU``
+     - (``CHI2`` + ``CHI2_ND``) / ``DOF``.
+   * - ``LNLIKE``
+     - Log-likelihood of the posterior-median model.
+   * - ``BIC``
+     - -2 ``LNLIKE`` + ``NDIM`` ln(``NDET`` + ``NND``).
+   * - ``CHI2_INI``, ``CHI2NU_INI``
+     - Chi-square and reduced chi-square of the initial least-squares fit.
+
+(Before v2.2, ``CHI2`` and ``CHI2NU`` were those of the initial fit, and ``BIC`` was not computed.) The SED plot
+and ``gsf_<ID>.asdf`` give a chi-square computed in the plotting step, for the model of the median SED.
 
 Reading the results in Python:
 

@@ -4,6 +4,56 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Changed
+- Broadband models are now the average over each filter of the full-resolution model spectrum, with IGM
+  absorption and dust attenuation applied in the rest frame, at the redshift of each sample (the weighting of
+  `filconv`, see below, so that at `ZMC` the model equals the broadband templates and it is continuous in
+  redshift). Before, IGM and dust were evaluated at the filter centre,
+  which is wrong for a filter that covers the Lyman break, and redshift was handled by three approximations
+  (none at `ZMC`, a nearest-neighbour shift within 0.1, `filconv` beyond), so the likelihood jumped at
+  `ZMC` +- 0.1 and the shift within 0.1 went in the wrong direction for spectra.
+- `filconv` (broadband templates, plots) and `filconv_fast` (rest-frame colours) integrate on a fine grid for
+  each filter with the spectrum interpolated linearly (new helpers `filter_grid` and `band_average`, also used
+  by the fit). They summed over the spectral pixels inside the filter with the filter curve taken at the
+  nearest point, which on coarse templates was off by up to 10% in the rest-frame far-UV (example, `--delwave
+  20`; now 0.14% against a fine-grid integral). A filter narrower than a spectral pixel now gets the
+  interpolated flux instead of 0. `filconv` no longer resamples the cached filter curves.
+- Spectral pixels are taken from the templates at their rest-frame wavelength (linear interpolation).
+- With free redshift, the model flux is scaled by (1+z)/D_L^2 from `ZMC` to the redshift of each sample, so
+  that the amplitudes are masses at that redshift, as in the templates. Before, the amplitudes absorbed the
+  change in distance (a few percent for dz ~ 0.03 at z ~ 2), and the plots, made with templates remade at the
+  best-fit redshift, showed a model brighter than the fit by that factor.
+- `get_template` returns the data wavelengths (spectral pixels and filter centres) rather than shifted ones.
+  `deltaz_lim` and `nprec` are kept as arguments but are no longer used.
+- The same code is shared by `Func` and `Func_tau`, including `get_template_single` (used for the plots), which
+  now also takes the broadband fluxes from the full-resolution spectrum at the given redshift.
+
+### Fixed
+- With free redshift and plotting in the same run (`fplt` 1), the plots used the templates of the fit (at the
+  input `ZMC`) as if they were at the best-fit redshift, because templates were not remade once made in the
+  session. They are now remade whenever the redshift differs (`MB.ztemplate_z`).
+
+### Added
+- The header of `gsf_params_<ID>` gives the goodness of fit of the posterior-median model, with the likelihood
+  of the fit: `CHI2` (detections), `CHI2_ND` (non-detections), `NDET`, `NND`, `DOF`, `CHI2NU`, `LNLIKE` and
+  `BIC`. `CHI2` and `CHI2NU` used to be those of the initial least-squares fit (now `CHI2_INI`, `CHI2NU_INI`),
+  and `BIC` was -99. The likelihood terms are computed by one function (`Post._like_terms`), shared by
+  `lnprob_emcee` and `Post.goodness_of_fit`.
+- `IGM_MODEL`: `INOUE` (Inoue et al. 2014; default) or `DIJKSTRA` (Dijkstra 2014). The neutral fraction
+  (`XHIFIX`, `F_XHI`) enters only the Dijkstra model, as in the references; with the Inoue model those keys
+  are now ignored with a warning (before, `F_XHI 1` added a parameter that the model did not use).
+
+- `TAU_SSP` is now an accepted keyword (it was read by the SFH plot but reported as unknown).
+
+### Documentation
+- `parameters.rst`: an alphabetical index of all configuration keywords, `IGM_MODEL`, `TAU_SSP`, the file
+  format, and a pointer to the command-line options. A test checks that every accepted keyword is documented; `docs/make_keyword_index.py` rebuilds the index.
+- `templates.rst`, `redshift_fitting.rst`: how the model is projected onto filters and spectra.
+- API reference lists all test modules. `example/get_configfile.py` writes `IGM_MODEL`.
+
+### Removed
+- Unused lines in the Dijkstra, Mason & Gronke and Madau IGM functions.
+
 ### Packaging
 - The data files in `config/` (filters, IGM coefficients, NIRSpec dispersion files, `config.yaml`) are
   installed with the package, so a regular `pip install .` works without setting `GSF`. `GSF` still takes

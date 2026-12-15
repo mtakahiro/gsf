@@ -1110,6 +1110,7 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
     _ = attach_data(MB, ltmpbb, ltmpbb_d, data_meta, ebblim=ebblim, lamliml=lamliml, lamlimu=lamlimu, ncolbb=ncolbb)
 
     MB.ztemplate = True
+    MB.ztemplate_z = float(MB.zgal) # Redshift of the templates in MB.af/MB.lib.
 
     #
     # plot_all_templates(MB, MB.af)

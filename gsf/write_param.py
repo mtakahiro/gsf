@@ -7,11 +7,19 @@ import gsf
 from .function import filconv, calc_Dn4
 
 
-def get_param(self, res, fitc, tcalc=1., burnin=-1):
+def get_param(self, res, fitc, tcalc=1., burnin=-1, gof=None):
     '''
     Purpose
     -------
     Write a parameter file.
+
+    Parameters
+    ----------
+    fitc : list
+        chi2 and reduced chi2 of the initial (least-squares) fit; written as CHI2_INI and CHI2NU_INI.
+    gof : dict, optional
+        From `Post.goodness_of_fit` for the posterior-median parameters; written as CHI2, CHI2NU, etc.
+        If None, CHI2 and CHI2NU are those of the initial fit, as before.
 
     '''
     print('##########################')
@@ -185,13 +193,25 @@ def get_param(self, res, fitc, tcalc=1., burnin=-1):
         'nSN':NSN,
         'NDIM':ndim,
         'tcalc':(tcalc, 'in second'),
-        'chi2':fitc[0],
-        'chi2nu':fitc[1],
-        'bic':res.bic,
+        'chi2':(gof['chi2'] if gof else fitc[0], 'posterior median, detections' if gof else 'initial fit'),
+        'chi2nu':(gof['chi2nu'] if gof else fitc[1], '(chi2+chi2_nd)/dof' if gof else 'initial fit'),
+        }
+    if gof:
+        tree_meta.update({
+        'chi2_nd':(gof['chi2_nd'], 'non-detections, -2 x Sawicki (2012) term'),
+        'ndet':(gof['n_det'], 'detections in the likelihood'),
+        'nnd':(gof['n_nd'], 'non-detections in the likelihood'),
+        'dof':(gof['dof'], 'ndet + nnd - ndim'),
+        'lnlike':(gof['lnlike'], 'log-likelihood, posterior median'),
+        })
+    tree_meta.update({
+        'chi2_ini':(fitc[0], 'initial fit'),
+        'chi2nu_ini':(fitc[1], 'initial fit'),
+        'bic':(gof['bic'], '-2 lnlike + ndim ln(ndet + nnd)') if gof else res.bic,
         'nmc':nmc,
         'nwalker':nwalker,
         'version':gsf.__version__
-        }
+        })
     # fits;
     prihdr = fits.Header()
     for key in tree_meta.keys():
@@ -353,6 +373,8 @@ def get_param(self, res, fitc, tcalc=1., burnin=-1):
     hdu = fits.HDUList([prihdu, dathdu])
     hdu.writeto(self.DIR_OUT + 'gsf_params_' + ID0 + '.fits', overwrite=True)
 
-    tree = {'meta':tree_meta,'main':tree_main}
+    # Values only (the FITS comments are dropped), except tcalc, which was always stored with its comment.
+    meta_asdf = {key: (val[0] if isinstance(val, tuple) and key != 'tcalc' else val) for key, val in tree_meta.items()}
+    tree = {'meta':meta_asdf,'main':tree_main}
     af = asdf.AsdfFile(tree)
     af.write_to(os.path.join(self.DIR_OUT, 'gsf_params_' + ID0 + '.asdf'), all_array_compression='zlib')

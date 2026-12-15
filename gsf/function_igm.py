@@ -387,7 +387,6 @@ def masongronke_igm_abs(xtmp, ytmp, zin, cosmo=None, xLL=1216., c=3e18, ckms=3e5
 		from astropy.cosmology import WMAP9 as cosmo
 
 	tau = np.zeros(len(xtmp), dtype=float)
-	xobs = xtmp * (1.*zin)
 	ytmp_abs = np.zeros(len(ytmp), float)
 	zs = np.linspace(zobs,zin,1000)
 
@@ -465,7 +464,6 @@ def dijkstra_igm_abs(xtmp, ytmp, zin, cosmo=None, xLL=1215.67, ckms=3e5,
 		from astropy.cosmology import WMAP9 as cosmo
 
 	tau = np.zeros(len(xtmp), dtype=float)
-	xobs = xtmp * (1.*zin)
 	ytmp_abs = np.zeros(len(ytmp), float)
 
 	if x_HI == None:
@@ -557,7 +555,6 @@ def madau_igm_abs(xtmp, ytmp, zin, cosmo=None, xLL=1216.):
 		from astropy.cosmology import WMAP9 as cosmo
 
 	tau = np.zeros(len(xtmp), dtype=float)
-	xobs = xtmp * (1.*zin)
 	ytmp_abs = np.zeros(len(ytmp), float)
 
 	NH = get_column(zin, cosmo)

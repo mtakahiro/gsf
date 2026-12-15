@@ -33,6 +33,7 @@ from .write_param import get_param
 # from .function_class import Func
 from .posterior_flexible import Post
 from .function_igm import get_XI
+from .function_class import IGM_MODELS
 
 from .Logger.GsfBase import GsfBase
 from .paths import get_config_dir
@@ -115,6 +116,7 @@ class Mainbody(GsfBase):
         flag_input = self.update_input(inputs, idman=idman, zman=zman, zman_min=zman_min, zman_max=zman_max)
         self.NRbb_lim = NRbb_lim
         self.ztemplate = False
+        self.ztemplate_z = None
         # self.z_prior = None
         # self.p_prior = None
         self.imf_str = None
@@ -140,7 +142,7 @@ class Mainbody(GsfBase):
                            'BPASS', 'DIR_BPASS',
                            'LIST_TEMP',
                            'TAUMIN', 'TAUMAX', 'DELTAU', 'NPEAK', 
-                           'XHIFIX'
+                           'XHIFIX', 'IGM_MODEL', 'TAU_SSP'
                            ],
 
             'Templates_nebular' : [
@@ -912,18 +914,7 @@ class Mainbody(GsfBase):
         if self.verbose:
             self.logger.info('No. of params are : %d'%(self.ndim))
 
-        # XHI as a param;
-        if 'XHIFIX' in inputs:
-            self.x_HI_input = float(inputs['XHIFIX']) # in log(XHI)
-            self.fxhi = False
-        else:
-            self.x_HI_input = None
-            if 'F_XHI' in inputs:
-                self.fxhi = str2bool(inputs['F_XHI'])
-                if self.fxhi:
-                    self.ndim += 1
-            else:
-                self.fxhi = False
+        self.set_igm_model(inputs)
 
         # Line
         try:
@@ -1744,6 +1735,33 @@ class Mainbody(GsfBase):
         return f_add
 
 
+    def set_igm_model(self, inputs):
+        '''Reads IGM_MODEL, XHIFIX and F_XHI.
+
+        The neutral fraction of the IGM is a parameter of the Dijkstra (2014) damping-wing model only;
+        the Inoue et al. (2014) model (default) has none, so XHIFIX and F_XHI are ignored with it.
+        '''
+        # IGM model;
+        self.igm_model = inputs.get('IGM_MODEL', 'INOUE').strip().upper()
+        if self.igm_model not in IGM_MODELS:
+            msg = 'IGM_MODEL must be one of %s (got %s).'%(', '.join(IGM_MODELS), self.igm_model)
+            self.logger.error(msg)
+            raise ValueError(msg)
+
+        # XHI as a param; the neutral fraction enters only the Dijkstra (2014) model.
+        self.x_HI_input = None
+        self.fxhi = False
+        if self.igm_model == 'DIJKSTRA':
+            if 'XHIFIX' in inputs:
+                self.x_HI_input = float(inputs['XHIFIX']) # in log(XHI)
+            elif 'F_XHI' in inputs:
+                self.fxhi = str2bool(inputs['F_XHI'])
+                if self.fxhi:
+                    self.ndim += 1
+        elif 'XHIFIX' in inputs or str2bool(inputs.get('F_XHI', '0')):
+            self.logger.warning('XHIFIX and F_XHI are ignored with IGM_MODEL=INOUE, which has no neutral fraction (Inoue et al. 2014). Set IGM_MODEL=DIJKSTRA to use them.')
+
+
     def set_param(self):
         '''
         Set parameters.
@@ -2489,8 +2507,18 @@ class Mainbody(GsfBase):
             stop = timeit.default_timer()
             tcalc = stop - start
 
+            # Goodness of fit of the posterior-median model, with the likelihood of the fit;
+            try:
+                gof = class_post.goodness_of_fit(res.params, self.dict['fy'], self.dict['ey'], self.dict['wht2'],
+                    self.dict['NR'], self.f_dust, self.ndim, SNlim=self.SNlim, NRbb_lim=self.NRbb_lim, f_chind=f_chind)
+                self.logger.info('Posterior-median model: chi2 = %.2f (%d detections), chi2 of non-detections = %.2f (%d), chi2/nu = %.3f, ln L = %.2f'%(
+                    gof['chi2'], gof['n_det'], gof['chi2_nd'], gof['n_nd'], gof['chi2nu'], gof['lnlike']))
+            except Exception as e:
+                self.logger.warning('Chi-square of the posterior-median model failed (%s); writing that of the initial fit.'%e)
+                gof = None
+
             # Then writing;
-            get_param(self, res, fitc, tcalc=tcalc, burnin=burnin)
+            get_param(self, res, fitc, tcalc=tcalc, burnin=burnin, gof=gof)
 
             return 2 # Cannot set to 1, to distinguish from retuen True
 

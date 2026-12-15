@@ -49,6 +49,8 @@ AVMIN       0. # Min Av, in mag.
 AVMAX       4. # Max Av, in mag.
 #AVFIX      1.0 # Av fixed to this value.
 DUST_MODEL  0 # 0=Calzetti, 1=MW, 2=LMC, 3=SMC, 4=Kriek&Conroy.
+IGM_MODEL   INOUE # INOUE (Inoue+14) or DIJKSTRA (Dijkstra 2014; uses XHIFIX or F_XHI).
+#XHIFIX     -1.0 # log neutral fraction, DIJKSTRA only.
 NIMF        1 # 0=Salpeter, 1=Chabrier, 2=Kroupa, 3=van Dokkum, 4=Dave, 5=tabulated.
 ADD_NEBULAE 0 # 1 adds nebular emission (fsps).
 #logUMIN    -2.5
