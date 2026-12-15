@@ -1819,49 +1819,23 @@ def filconv_fast(filts, band, l0, f0, fw=False):
     l0: 
         Wavelength for spectrum, in AA (that matches filter response curve's.)
 
+    Notes
+    -----
+    Same integral as `filconv` (see `band_average`), with the filter curves taken from `band`.
     '''
+    l0, f0 = _sorted_spectrum(l0, f0)
     fnu  = np.zeros(len(filts), dtype='float')
     lcen = np.zeros(len(filts), dtype='float')
     if fw:
         fwhm = np.zeros(len(filts[:]), dtype='float')
 
     for ii in range(len(filts[:])):
-        lfil = band['%s_lam'%(filts[ii])]
-        ffil = band['%s_res'%(filts[ii])]
-
-        if fw:
-            ffil_cum = np.cumsum(ffil)
-            ffil_cum/= ffil_cum.max()
-            con      = (ffil_cum>0.05) & (ffil_cum<0.95)
-            fwhm[ii] = np.max(lfil[con]) - np.min(lfil[con])
-
-        lmin  = np.min(lfil)
-        lmax  = np.max(lfil)
-        imin  = 0
-        imax  = 0
-
-        con = (l0>lmin) & (l0<lmax) #& (f0>0)
+        lfil, ffil = _sorted_filter(band['%s_lam'%(filts[ii])], band['%s_res'%(filts[ii])])
         lcen[ii] = np.sum(lfil*ffil)/np.sum(ffil)
-        if len(l0[con])>1:
-            lamS,spec = l0[con], f0[con]                     # Two columns with wavelength and flux density
-            lamF,filt = lfil, ffil                 # Two columns with wavelength and response in the range [0,1]
-            #filt_int = np.interp(lamS,lamF,filt)  # Interpolate Filter to the same wavelength axis of l0, or lamS
-            fint = interpolate.interp1d(lamF, filt, kind='nearest', fill_value="extrapolate")
-            filt_int = fint(lamS)
-
-            wht = 1.
-
-
-            # This does not work sometimes;
-            delS = lamS[1]-lamS[0]
-            I1 = np.sum(spec/lamS**2*c*filt_int*lamS*delS)   #Denominator for Fnu
-            I2 = np.sum(filt_int/lamS*delS)                  #Numerator
-            if I2>0:
-                fnu[ii] = I1/I2/c #Average flux density
-            else:
-                fnu[ii] = 0
-        else:
-            fnu[ii] = 0
+        if fw:
+            fwhm[ii] = _filter_width(lfil, ffil)
+        lam, w = filter_grid(lfil, ffil, dlam_spec=_pixel_in_band(l0, lfil[0], lfil[-1]))
+        fnu[ii] = band_average(lam, w, l0, f0)
 
     if fw:
         return lcen, fnu, fwhm
@@ -1869,8 +1843,98 @@ def filconv_fast(filts, band, l0, f0, fw=False):
         return lcen, fnu
 
 
-def filconv(band0, l0, f0, DIR, fw=False, f_regist=True, MB=None, has_unit=False):
+def _sorted_filter(lfil, ffil):
+    '''Filter curve sorted in wavelength and normalised to a peak of 1.'''
+    lfil = np.asarray(lfil, dtype=float)
+    ffil = np.asarray(ffil, dtype=float)
+    order = np.argsort(lfil, kind='mergesort')
+    lfil, ffil = lfil[order], ffil[order]
+    fmax = np.max(ffil) if len(ffil) > 0 else 0
+    if fmax > 0:
+        ffil = ffil / fmax
+    return lfil, ffil
+
+
+def _sorted_spectrum(l0, f0):
+    l0 = np.asarray(l0, dtype=float)
+    f0 = np.asarray(f0, dtype=float)
+    if len(l0) > 1 and not np.all(np.diff(l0) > 0):
+        order = np.argsort(l0, kind='mergesort')
+        l0, f0 = l0[order], f0[order]
+    return l0, f0
+
+
+def _filter_width(lfil, ffil):
+    '''Width containing the central 90% of the (cumulative) filter response.'''
+    ffil_cum = np.cumsum(ffil)
+    ffil_cum = ffil_cum / ffil_cum.max()
+    con = (ffil_cum>0.05) & (ffil_cum<0.95)
+    return np.max(lfil[con]) - np.min(lfil[con]) if np.any(con) else 0.
+
+
+def _pixel_in_band(l0, lmin, lmax):
+    '''Median pixel size of the (sorted) spectrum `l0` around [lmin, lmax].'''
+    if len(l0) < 2:
+        return None
+    i0, i1 = np.searchsorted(l0, [lmin, lmax])
+    dl = np.diff(l0[max(i0-1, 0):i1+1])
+    dl = dl[dl > 0]
+    return float(np.median(dl)) if len(dl) > 0 else None
+
+
+# Grids of filter_grid, per filter and spectral pixel size.
+_FILTER_GRID_CACHE = {}
+
+
+def filter_grid(lfil, ffil, dlam_spec=None, nmax=20000):
+    '''Integration grid for a filter curve.
+
+    The curve (sorted, peak 1) is resampled linearly on a uniform grid at least as fine as the curve
+    and as half the pixel of the spectrum, `dlam_spec`. The weights are R/lambda dlambda (trapezoid).
+
+    Returns
+    -------
+    lam, w : float arrays
+        Wavelengths and (unnormalised) weights.
     '''
+    lmin, lmax = lfil[0], lfil[-1]
+    if len(lfil) < 2 or not lmax > lmin:
+        return np.asarray(lfil[:1], dtype=float), np.zeros(min(len(lfil), 1))
+    step = np.median(np.diff(lfil))
+    if dlam_spec is not None and dlam_spec > 0:
+        step = min(step, 0.5 * dlam_spec)
+    npt = int(min(max(np.ceil((lmax - lmin) / step) + 1, len(lfil)), nmax))
+    lam = np.linspace(lmin, lmax, npt)
+    w = np.interp(lam, lfil, ffil) / lam * np.gradient(lam)
+    w[0] *= 0.5
+    w[-1] *= 0.5
+    return lam, w
+
+
+def band_average(lam, w, l0, f0):
+    '''Filter-weighted mean of a spectrum, as in `filconv`.
+
+    .. math::  f_\\nu = \\int R f_\\nu \\, d\\lambda/\\lambda \\Big/ \\int R \\, d\\lambda/\\lambda
+
+    evaluated on the grid of `filter_grid`, with the spectrum (`l0`, sorted; `f0`) interpolated linearly.
+    Where the spectrum does not cover the whole filter, the mean is over the covered part. Returns 0 if
+    fewer than two grid points are covered.
+    '''
+    if len(l0) < 2:
+        return 0.
+    sel = (lam >= l0[0]) & (lam <= l0[-1])
+    if np.count_nonzero(sel) < 2:
+        return 0.
+    ws = w[sel]
+    wsum = np.sum(ws)
+    if not wsum > 0:
+        return 0.
+    return float(np.dot(ws, np.interp(lam[sel], l0, f0)) / wsum)
+
+
+def filconv(band0, l0, f0, DIR, fw=False, f_regist=True, MB=None, has_unit=False):
+    '''Flux density of a spectrum in each filter.
+
     Parameters
     ----------
     f0 : float array
@@ -1879,8 +1943,21 @@ def filconv(band0, l0, f0, DIR, fw=False, f_regist=True, MB=None, has_unit=False
         Wavelength for spectrum, in AA (that matches filter response curve's.)
     f_regist : bool
         If True, read filter response curves and register those to MB.
+
+    Returns
+    -------
+    lcen, fnu (, fwhm) : float arrays
+        Response-weighted mean wavelength, band flux density, and width of each filter.
+
+    Notes
+    -----
+    The band flux is the mean weighted by R/lambda (see `band_average`), integrated on a fine grid for
+    each filter with the spectrum interpolated linearly (`filter_grid`). It used to be a sum over the
+    spectral pixels inside the filter, with the filter curve taken at the nearest point, which is
+    inaccurate where the spectrum is coarse and steep (by up to ~10% in the rest-frame far-UV for
+    templates with 20 AA pixels).
     '''
-    if MB==None:
+    if MB is None:
         f_regist = True
     if f_regist:
         lfil_lib = {}
@@ -1893,84 +1970,57 @@ def filconv(band0, l0, f0, DIR, fw=False, f_regist=True, MB=None, has_unit=False
         f0 = f0.value
     except:
         pass
+    l0, f0 = _sorted_spectrum(l0, f0)
 
     fnu = np.zeros_like(band0, dtype=float)
     lcen = np.zeros_like(band0, dtype=float)
     if fw:
         fwhm = np.zeros_like(band0, dtype=float)
-    
+
     for ii in range(len(band0)):
+        key = '%s'%str(band0[ii])
         if not f_regist:
             try:
-                lfil = MB.lfil_lib['%s'%str(band0[ii])]
-                ffil = MB.ffil_lib['%s'%str(band0[ii])]
-                lmin = MB.lfil_lib['%s_lmin'%str(band0[ii])]
-                lmax = MB.lfil_lib['%s_lmax'%str(band0[ii])]
-                lcen[ii] = MB.lfil_lib['%s_lcen'%str(band0[ii])]
+                lfil = MB.lfil_lib[key]
+                ffil = MB.ffil_lib[key]
+                lcen[ii] = MB.lfil_lib['%s_lcen'%key]
                 if fw:
-                    fwhm = MB.filt_fwhm
+                    fwhm[ii] = MB.lfil_lib['%s_fwhm'%key]
             except (AttributeError, KeyError):
                 # Cache miss: load this band from file, but keep the bands already cached.
                 f_regist = True
                 lfil_lib = dict(getattr(MB, 'lfil_lib', {}))
                 ffil_lib = dict(getattr(MB, 'ffil_lib', {}))
-                
+
         if f_regist:
-            fd = np.loadtxt(DIR + '%s.fil'%str(band0[ii]), comments='#')
-            lfil = fd[:,1]
-            ffil = fd[:,2]
-            ffil /= np.max(ffil)
-            lmin = np.min(lfil)
-            lmax = np.max(lfil)
-
-            if fw:
-                ffil_cum = np.cumsum(ffil)
-                ffil_cum/= ffil_cum.max()
-                con = (ffil_cum>0.05) & (ffil_cum<0.95)
-                fwhm[ii] = np.max(lfil[con]) - np.min(lfil[con])
-
-            con = (l0>lmin) & (l0<lmax)
-            delw = np.nanmin(np.diff(l0))
-
-            if not delw > 0:
-                delw = (lmax-lmin) / 100
-
-            # Resample the filter curve only when the spectrum is coarser than the filter grid.
-            if delw > np.nanmin(np.diff(lfil)):
-                lfil_new = np.arange(lmin,lmax,delw)
-                ffil = interp_nearest(lfil, ffil, lfil_new)
-                lfil = lfil_new
-
-            lfil_lib['%s'%str(band0[ii])] = lfil
-            ffil_lib['%s'%str(band0[ii])] = ffil
-
+            fd = np.loadtxt(DIR + '%s.fil'%key, comments='#')
+            lfil, ffil = _sorted_filter(fd[:,1], fd[:,2])
             lcen[ii] = np.sum(lfil*ffil)/np.sum(ffil)
-            lfil_lib['%s_lmin'%str(band0[ii])] = lmin
-            lfil_lib['%s_lmax'%str(band0[ii])] = lmax
-            lfil_lib['%s_lcen'%str(band0[ii])] = lcen[ii]
+            width = _filter_width(lfil, ffil)
+            if fw:
+                fwhm[ii] = width
+            lfil_lib[key] = lfil
+            ffil_lib[key] = ffil
+            lfil_lib['%s_lmin'%key] = lfil[0]
+            lfil_lib['%s_lmax'%key] = lfil[-1]
+            lfil_lib['%s_lcen'%key] = lcen[ii]
+            lfil_lib['%s_fwhm'%key] = width
 
-        con = (l0>lmin) & (l0<lmax) #& (f0>0)
-        l0_con = l0[con]
-        if len(l0_con)>1:
-            filt_int = interp_nearest(lfil, ffil, l0_con)
+        dlam = _pixel_in_band(l0, lfil[0], lfil[-1])
+        gkey = (key, len(lfil), float(lfil[0]), float(lfil[-1]), float(ffil.sum()), dlam)
+        grid = _FILTER_GRID_CACHE.get(gkey)
+        if grid is None:
+            if len(_FILTER_GRID_CACHE) > 512:
+                _FILTER_GRID_CACHE.clear()
+            grid = _FILTER_GRID_CACHE[gkey] = filter_grid(lfil, ffil, dlam_spec=dlam)
+        fnu[ii] = band_average(grid[0], grid[1], l0, f0)
 
-            # This does not work sometimes;
-            #delS = l0[con][1]-l0[con][0]
-            I1 = np.sum(f0[con]/l0_con**2*c*filt_int*l0_con)
-            I2 = np.sum(filt_int/l0_con)
-            if I2>0:
-                fnu[ii] = I1/I2/c
-            else:
-                fnu[ii] = 0
-        else:
-            fnu[ii] = 0
-
-    if MB != None and f_regist:
+    if MB is not None and f_regist:
         MB.lfil_lib = lfil_lib
         MB.ffil_lib = ffil_lib
         if fw:
             MB.filt_fwhm = fwhm
-        
+
     if fw:
         return lcen, fnu, fwhm
     else:
@@ -2079,7 +2129,8 @@ def calc_uvj(x0, y0,
 
     
     if fil_path == None:
-        fil_path = os.path.join(os.environ['GSF'],'config/filter/')
+        from .paths import get_config_dir
+        fil_path = os.path.join(get_config_dir(), 'filter/')
 
     _,fconv = filconv(band0, x0, y0, fil_path) # f0 in fnu
     fu_t = fconv[0]

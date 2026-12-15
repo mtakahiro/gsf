@@ -52,10 +52,50 @@ gsf.tests.test\_gsf\_run module
    :show-inheritance:
    :undoc-members:
 
+gsf.tests.test\_igm\_band\_average module
+-----------------------------------------
+
+.. automodule:: gsf.tests.test_igm_band_average
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 gsf.tests.test\_minimizer module
 --------------------------------
 
 .. automodule:: gsf.tests.test_minimizer
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+gsf.tests.test\_pr1\_fitting module
+-----------------------------------
+
+.. automodule:: gsf.tests.test_pr1_fitting
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+gsf.tests.test\_pr1\_function module
+------------------------------------
+
+.. automodule:: gsf.tests.test_pr1_function
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+gsf.tests.test\_pr1\_plot module
+--------------------------------
+
+.. automodule:: gsf.tests.test_pr1_plot
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+gsf.tests.test\_regressions module
+----------------------------------
+
+.. automodule:: gsf.tests.test_regressions
    :members:
    :show-inheritance:
    :undoc-members:

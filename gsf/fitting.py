@@ -31,21 +31,12 @@ from .function import check_line_man, check_line_cz_man, calc_Dn4, savecpkl, get
 from .zfit import check_redshift,get_chi2
 from .write_param import get_param
 # from .function_class import Func
-from .minimizer import Minimizer
 from .posterior_flexible import Post
 from .function_igm import get_XI
+from .function_class import IGM_MODELS
 
 from .Logger.GsfBase import GsfBase
-try:
-    GSF = os.environ['GSF']
-except KeyError:
-    # Fall back to the directory that contains the package (i.e. the repository root),
-    # where `config/` lives for a source checkout.
-    GSF = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    print("!! GSF is not set. Using %s. Make sure you have set GSF to the path of your GSF repository;\n\
-          `export GSF=/your/Github/gsf-directory/`\
-          where you can see the `config/` directory."%GSF)
-
+from .paths import get_config_dir
 ############################
 py_v = (sys.version_info[0])
 if py_v > 2:
@@ -113,7 +104,7 @@ class Mainbody(GsfBase):
         import gsf
         DIR_GSF = gsf.__path__[0]
         if configurationfile == None:
-            configurationfile = f"{GSF}/config/config.yaml"
+            configurationfile = os.path.join(get_config_dir(), 'config.yaml')
         super().__init__(configurationfile)
         self.outdir = pathlib.Path('/tmp/logs/')
         self.outdir.mkdir(parents=True, exist_ok=True)
@@ -125,6 +116,7 @@ class Mainbody(GsfBase):
         flag_input = self.update_input(inputs, idman=idman, zman=zman, zman_min=zman_min, zman_max=zman_max)
         self.NRbb_lim = NRbb_lim
         self.ztemplate = False
+        self.ztemplate_z = None
         # self.z_prior = None
         # self.p_prior = None
         self.imf_str = None
@@ -150,7 +142,7 @@ class Mainbody(GsfBase):
                            'BPASS', 'DIR_BPASS',
                            'LIST_TEMP',
                            'TAUMIN', 'TAUMAX', 'DELTAU', 'NPEAK', 
-                           'XHIFIX'
+                           'XHIFIX', 'IGM_MODEL', 'TAU_SSP'
                            ],
 
             'Templates_nebular' : [
@@ -266,7 +258,7 @@ class Mainbody(GsfBase):
         try:
             self.config_path = self.inputs['CONFIG']
         except:
-            self.config_path = os.path.join(GSF, 'config/')
+            self.config_path = get_config_dir()
             self.logger.info('CONFIG is set to %s'%self.config_path)
 
         # Magzp;
@@ -922,18 +914,7 @@ class Mainbody(GsfBase):
         if self.verbose:
             self.logger.info('No. of params are : %d'%(self.ndim))
 
-        # XHI as a param;
-        if 'XHIFIX' in inputs:
-            self.x_HI_input = float(inputs['XHIFIX']) # in log(XHI)
-            self.fxhi = False
-        else:
-            self.x_HI_input = None
-            if 'F_XHI' in inputs:
-                self.fxhi = str2bool(inputs['F_XHI'])
-                if self.fxhi:
-                    self.ndim += 1
-            else:
-                self.fxhi = False
+        self.set_igm_model(inputs)
 
         # Line
         try:
@@ -1754,6 +1735,33 @@ class Mainbody(GsfBase):
         return f_add
 
 
+    def set_igm_model(self, inputs):
+        '''Reads IGM_MODEL, XHIFIX and F_XHI.
+
+        The neutral fraction of the IGM is a parameter of the Dijkstra (2014) damping-wing model only;
+        the Inoue et al. (2014) model (default) has none, so XHIFIX and F_XHI are ignored with it.
+        '''
+        # IGM model;
+        self.igm_model = inputs.get('IGM_MODEL', 'INOUE').strip().upper()
+        if self.igm_model not in IGM_MODELS:
+            msg = 'IGM_MODEL must be one of %s (got %s).'%(', '.join(IGM_MODELS), self.igm_model)
+            self.logger.error(msg)
+            raise ValueError(msg)
+
+        # XHI as a param; the neutral fraction enters only the Dijkstra (2014) model.
+        self.x_HI_input = None
+        self.fxhi = False
+        if self.igm_model == 'DIJKSTRA':
+            if 'XHIFIX' in inputs:
+                self.x_HI_input = float(inputs['XHIFIX']) # in log(XHI)
+            elif 'F_XHI' in inputs:
+                self.fxhi = str2bool(inputs['F_XHI'])
+                if self.fxhi:
+                    self.ndim += 1
+        elif 'XHIFIX' in inputs or str2bool(inputs.get('F_XHI', '0')):
+            self.logger.warning('XHIFIX and F_XHI are ignored with IGM_MODEL=INOUE, which has no neutral fraction (Inoue et al. 2014). Set IGM_MODEL=DIJKSTRA to use them.')
+
+
     def set_param(self):
         '''
         Set parameters.
@@ -2518,8 +2526,18 @@ class Mainbody(GsfBase):
             stop = timeit.default_timer()
             tcalc = stop - start
 
+            # Goodness of fit of the posterior-median model, with the likelihood of the fit;
+            try:
+                gof = class_post.goodness_of_fit(res.params, self.dict['fy'], self.dict['ey'], self.dict['wht2'],
+                    self.dict['NR'], self.f_dust, self.ndim, SNlim=self.SNlim, NRbb_lim=self.NRbb_lim, f_chind=f_chind)
+                self.logger.info('Posterior-median model: chi2 = %.2f (%d detections), chi2 of non-detections = %.2f (%d), chi2/nu = %.3f, ln L = %.2f'%(
+                    gof['chi2'], gof['n_det'], gof['chi2_nd'], gof['n_nd'], gof['chi2nu'], gof['lnlike']))
+            except Exception as e:
+                self.logger.warning('Chi-square of the posterior-median model failed (%s); writing that of the initial fit.'%e)
+                gof = None
+
             # Then writing;
-            get_param(self, res, fitc, tcalc=tcalc, burnin=burnin)
+            get_param(self, res, fitc, tcalc=tcalc, burnin=burnin, gof=gof)
 
             return 2 # Cannot set to 1, to distinguish from retuen True
 

@@ -7,8 +7,9 @@ import gsf
 from gsf.function import interp_nearest, nanpercentile_fast, dust_calz
 from gsf.function_igm import inoue_igm
 from gsf.function_class import _get_zmc
+from gsf.paths import get_config_dir
 
-CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(gsf.__file__))), 'config')
+CONFIG = get_config_dir().rstrip(os.sep)
 
 
 def test_version_attributes():

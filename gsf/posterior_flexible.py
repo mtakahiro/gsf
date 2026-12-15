@@ -54,6 +54,72 @@ class Post():
         return cache[5], cache[6]
 
 
+    def _like_terms(self, resid, model, fy, ey, wht, NR, SNlim, NRbb_lim, f_chind, logf):
+        '''Terms of the log-likelihood used in `lnprob_emcee`.
+
+        Returns
+        -------
+        chi2 : float
+            Sum of resid**2 over the detections.
+        lognorm : float
+            Sum of log(2 pi sigma**2) over the detections.
+        chi_nd : float
+            Upper-limit term of Sawicki (2012) for the non-detections (0 unless `f_chind`).
+        n_det, n_nd : int
+            Numbers of detections and non-detections used.
+
+        The log-likelihood is -0.5 * (chi2 + lognorm - 2 * chi_nd).
+        '''
+        # Masks that depend only on the data; computed once per data set.
+        con_data, con_up = self._get_data_masks(fy, ey, wht, NR, SNlim, NRbb_lim)
+        con_res = (model>=0) & con_data
+        if f_chind:
+            # Non-detections enter only through the upper-limit term, not also as detections.
+            con_res &= ~con_up
+        sig_con = np.sqrt(ey[con_res]**2 + model[con_res]**2 * np_exp(2 * logf))
+        chi2 = np.sum(resid[con_res]**2)
+        lognorm = np.sum(np_log(2 * np.pi * sig_con**2))
+        chi_nd = 0.0
+        n_nd = 0
+        if f_chind and np.any(con_up):
+            chi_nd = upper_limit_lnlike(model[con_up], ey[con_up]/SNlim)
+            n_nd = int(np.count_nonzero(con_up))
+        return chi2, lognorm, chi_nd, int(np.count_nonzero(con_res)), n_nd
+
+
+    def goodness_of_fit(self, pars, fy, ey, wht, NR, f_fir, ndim, SNlim=1.0, NRbb_lim=10000, f_chind=True):
+        '''Chi-square and log-likelihood of the model for `pars`, as in the likelihood of the fit.
+
+        Parameters
+        ----------
+        pars : lmfit Parameters
+            E.g. the posterior medians.
+        ndim : int
+            Number of free parameters, for the degrees of freedom and the BIC.
+
+        Returns
+        -------
+        dict with
+            chi2 : sum of squared residuals of the detections.
+            chi2_nd : -2 x the upper-limit term of the non-detections (Sawicki 2012).
+            n_det, n_nd : numbers of detections and non-detections.
+            dof : n_det + n_nd - ndim.
+            chi2nu : (chi2 + chi2_nd) / dof, or -99 if dof < 1.
+            lnlike : log-likelihood, as sampled.
+            bic : -2 lnlike + ndim ln(n_det + n_nd).
+        '''
+        logf = float(pars['logf']) if self.mb.ferr == 1 and 'logf' in pars else -np.inf
+        resid, model = self.residual(pars, fy, ey, wht, f_fir, out=True, f_val=True, f_penlize=False)
+        chi2, lognorm, chi_nd, n_det, n_nd = self._like_terms(resid, model, fy, ey, wht, NR, SNlim, NRbb_lim, f_chind, logf)
+        lnlike = -0.5 * (chi2 + lognorm - 2 * chi_nd)
+        n = n_det + n_nd
+        dof = n - ndim
+        chi2_nd = -2. * chi_nd
+        return {'chi2':float(chi2), 'chi2_nd':float(chi2_nd), 'n_det':n_det, 'n_nd':n_nd, 'dof':int(dof),
+                'chi2nu':float((chi2 + chi2_nd) / dof) if dof > 0 else -99.,
+                'lnlike':float(lnlike), 'bic':float(-2 * lnlike + ndim * np.log(n)) if n > 0 else -99.}
+
+
     def _get_vary(self, out):
         '''Names and bounds of the varying parameters of `out`, cached per result object.'''
         if self._vary_out is not out:
@@ -297,22 +363,8 @@ class Post():
 
         resid, model = self.residual(vals, fy, ey, wht, f_fir, out=True, f_val=f_val, f_penlize=False)
 
-        # Masks that depend only on the data; computed once per data set.
-        con_data, con_up = self._get_data_masks(fy, ey, wht, NR, SNlim, NRbb_lim)
-        con_res = (model>=0) & con_data
-        if f_chind:
-            # Non-detections enter only through the upper-limit term below, not also as detections.
-            con_res &= ~con_up
-        sig_con = np.sqrt(ey[con_res]**2 + model[con_res]**2 * np_exp(2 * logf))
-        chi_nd = 0.0
-
-        # con_up = (ey>0) & (fy/ey<=SNlim)
-        # Or force avoid spec??
-        if f_chind and np.any(con_up):
-            chi_nd = upper_limit_lnlike(model[con_up], ey[con_up]/SNlim)
-            lnlike = -0.5 * (np.sum(resid[con_res]**2 + np_log(2 * np.pi * sig_con**2)) - 2 * chi_nd)
-        else:
-            lnlike = -0.5 * (np.sum(resid[con_res]**2 + np_log(2 * np.pi * sig_con**2)))
+        chi2, lognorm, chi_nd, _, _ = self._like_terms(resid, model, fy, ey, wht, NR, SNlim, NRbb_lim, f_chind, logf)
+        lnlike = -0.5 * (chi2 + lognorm - 2 * chi_nd)
 
         # Scale likeligood; Do not make this happen yet.
         if f_scale:

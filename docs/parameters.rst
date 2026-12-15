@@ -10,7 +10,13 @@ used keywords can be generated with:
 
    python example/get_configfile.py [name-of-config-file]
 
-Keywords marked "Required" must be given; the others are optional.
+Each line of the file has a keyword and its value, separated by spaces; ``#`` starts a comment. Keywords marked
+"Required" must be given; the others are optional. Keywords that gsf does not know are reported (with the list of
+known keywords) when the file is read. All keywords are listed alphabetically in `Keyword index`_ at the end
+of this page.
+
+Some settings are given on the command line (``--id``, ``--z``, ``--delwave``) or as arguments of
+:func:`gsf.gsf.run_gsf_all`; see :doc:`example`.
 
 Fitting
 -------
@@ -169,7 +175,7 @@ Output and configuration
      - Directory for the output files; created if it does not exist. Default ``./``.
    * - ``CONFIG``
      - str
-     - Configuration directory with ``filter/`` and other data files. Default ``$GSF/config/``.
+     - Configuration directory with ``filter/`` and other data files. Default ``$GSF/config/`` if ``GSF`` is set, otherwise the files installed with gsf.
    * - ``DIR_FILT``
      - str
      - Ignored; filters are read from ``CONFIG``.
@@ -255,6 +261,9 @@ Stellar templates (non-parametric SFH)
    * - ``LIST_TEMP``
      - str
      - Table of user-provided templates (see :doc:`templates`).
+   * - ``TAU_SSP``
+     - float
+     - Width (Gyr) of the age bin in the SFH plot when ``AGE`` has a single value. Default 0.001.
    * - ``AVEVOL``
      - int
      - Not used in this version.
@@ -367,12 +376,18 @@ IGM
    * - Keyword
      - Type
      - Description
+   * - ``IGM_MODEL``
+     - str
+     - ``INOUE`` (default): Lyman-series and Lyman-continuum absorption of Inoue et al. (2014).
+       ``DIJKSTRA``: damping wing of a partially neutral IGM (Dijkstra 2014). See :doc:`templates`.
    * - ``XHIFIX``
      - float
-     - Neutral fraction of the IGM, in log. Used only by the Dijkstra (2014) model, which is not the default (see :doc:`templates`).
+     - Neutral fraction of the IGM, :math:`\log x_\mathrm{HI}`. ``IGM_MODEL DIJKSTRA`` only; ignored, with a
+       warning, with the Inoue model, which has no neutral fraction. If neither this nor ``F_XHI`` is given,
+       the Dijkstra model uses a neutral fraction that rises linearly from 0 at z=5 to 1 at z=8.
    * - ``F_XHI``
      - int
-     - If 1, the neutral fraction is a free parameter (Dijkstra model only).
+     - If 1, :math:`\log x_\mathrm{HI}` is a free parameter, with a flat prior in [-6, 0]. ``IGM_MODEL DIJKSTRA`` only.
 
 Not supported
 -------------
@@ -387,3 +402,233 @@ Not supported
    * - ``F_MDYN``
      - int
      - Dynamical-mass prior; not supported in this version (ignored with a warning).
+
+Keyword index
+-------------
+
+.. list-table::
+   :widths: 12 20
+   :header-rows: 1
+
+   * - Keyword
+     - Section
+   * - ``AAGNMAX``
+     - `AGN`_
+   * - ``AAGNMIN``
+     - `AGN`_
+   * - ``ADD_AGN``
+     - `AGN`_
+   * - ``ADD_NEBULAE``
+     - `Nebular emission`_
+   * - ``AGE``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``AGEFIX``
+     - `Functional-form SFH`_
+   * - ``AGEFIX``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``AGEMAX``
+     - `Functional-form SFH`_
+   * - ``AGEMIN``
+     - `Functional-form SFH`_
+   * - ``AGE_CLOUDY``
+     - `Nebular emission`_
+   * - ``AGNTAUFIX``
+     - `AGN`_
+   * - ``AGNTAUMAX``
+     - `AGN`_
+   * - ``AGNTAUMIN``
+     - `AGN`_
+   * - ``AMAX``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``AMIN``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``AVEVOL``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``AVFIX``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``AVMAX``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``AVMIN``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``AVPRIOR_SIGMA``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``BINARY``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``BPASS``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``CAT_BB``
+     - `Data`_
+   * - ``CAT_BB_DUST``
+     - `Data`_
+   * - ``CAT_BB_IND``
+     - `Data`_
+   * - ``CONFIG``
+     - `Output and configuration`_
+   * - ``CZ0``
+     - `Data`_
+   * - ``CZ1``
+     - `Data`_
+   * - ``CZ2``
+     - `Data`_
+   * - ``DELAGE``
+     - `Functional-form SFH`_
+   * - ``DELAGNTAU``
+     - `AGN`_
+   * - ``DELlogU``
+     - `Nebular emission`_
+   * - ``DELTAU``
+     - `Functional-form SFH`_
+   * - ``DELTDUST``
+     - `Far-IR dust emission`_
+   * - ``DELZ``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``DIFF_CONV``
+     - `Data`_
+   * - ``DIR_BPASS``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``DIR_CLOUDY``
+     - `Nebular emission`_
+   * - ``DIR_DUST``
+     - `Far-IR dust emission`_
+   * - ``DIR_EXTR``
+     - `Data`_
+   * - ``DIR_FILT``
+     - `Output and configuration`_
+   * - ``DIR_OUT``
+     - `Output and configuration`_
+   * - ``DIR_TEMP``
+     - `Output and configuration`_
+   * - ``DISP``
+     - `Fitting`_
+   * - ``DLOGZ``
+     - `Fitting`_
+   * - ``DUST_MODEL``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``DUST_NMODEL``
+     - `Far-IR dust emission`_
+   * - ``DUST_NUMAX``
+     - `Far-IR dust emission`_
+   * - ``EAZY_PZ``
+     - `Data`_
+   * - ``FILTER``
+     - `Data`_
+   * - ``FIR_FILTER``
+     - `Data`_
+   * - ``FNELD``
+     - `Fitting`_
+   * - ``FORCE_AGE``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``F_ERR``
+     - `Fitting`_
+   * - ``F_MDYN``
+     - `Not supported`_
+   * - ``F_XHI``
+     - `IGM`_
+   * - ``F_ZMC``
+     - `Redshift`_
+   * - ``ID``
+     - `Data`_
+   * - ``IGM_MODEL``
+     - `IGM`_
+   * - ``LINE``
+     - `Data`_
+   * - ``LIST_TEMP``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``LOGHDEN_CLOUDY``
+     - `Nebular emission`_
+   * - ``logUFIX``
+     - `Nebular emission`_
+   * - ``logUMAX``
+     - `Nebular emission`_
+   * - ``logUMIN``
+     - `Nebular emission`_
+   * - ``LOGZ_CLOUDY``
+     - `Nebular emission`_
+   * - ``MAGZP``
+     - `Data`_
+   * - ``MAGZP_SPEC``
+     - `Data`_
+   * - ``MC_SAMP``
+     - `Fitting`_
+   * - ``MORP``
+     - `Data`_
+   * - ``MORP_FILE``
+     - `Data`_
+   * - ``NCPU``
+     - `Fitting`_
+   * - ``NEBULAE_PRIOR``
+     - `Nebular emission`_
+   * - ``NEBULAE_TIED``
+     - `Nebular emission`_
+   * - ``NEST_MAXCALL``
+     - `Fitting`_
+   * - ``NEST_SAMPLE``
+     - `Fitting`_
+   * - ``NEST_SEED``
+     - `Fitting`_
+   * - ``NIMF``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``NMC``
+     - `Fitting`_
+   * - ``NMCZ``
+     - `Fitting`_
+   * - ``NORDER_SFH_PRIOR``
+     - `Fitting`_
+   * - ``NPEAK``
+     - `Functional-form SFH`_
+   * - ``NTEMP``
+     - `Fitting`_
+   * - ``NWALK``
+     - `Fitting`_
+   * - ``NWALKZ``
+     - `Fitting`_
+   * - ``PA``
+     - `Data`_
+   * - ``SFH_FORM``
+     - `Functional-form SFH`_
+   * - ``SIG_TEMP``
+     - `Data`_
+   * - ``SKIPFILT``
+     - `Data`_
+   * - ``SNLIM``
+     - `Data`_
+   * - ``SPEC_FILE``
+     - `Data`_
+   * - ``TAU0``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``TAUMAX``
+     - `Functional-form SFH`_
+   * - ``TAUMIN``
+     - `Functional-form SFH`_
+   * - ``TAU_SSP``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``TDUSTFIX``
+     - `Far-IR dust emission`_
+   * - ``TDUSTMAX``
+     - `Far-IR dust emission`_
+   * - ``TDUSTMIN``
+     - `Far-IR dust emission`_
+   * - ``UNIT_SPEC``
+     - `Data`_
+   * - ``USE_UPLIM``
+     - `Fitting`_
+   * - ``VDISP``
+     - `Data`_
+   * - ``XHIFIX``
+     - `IGM`_
+   * - ``ZEVOL``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``ZFIX``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``ZMAX``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``ZMC``
+     - `Redshift`_
+   * - ``ZMCMAX``
+     - `Redshift`_
+   * - ``ZMCMIN``
+     - `Redshift`_
+   * - ``ZMIN``
+     - `Stellar templates (non-parametric SFH)`_
+   * - ``ZVIS``
+     - `Fitting`_

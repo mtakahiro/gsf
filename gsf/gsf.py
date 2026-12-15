@@ -226,11 +226,10 @@ def run_gsf_all(parfile, fplt, cornerplot=True, f_plot_chain=True, f_Alog=True, 
         with fits.open(os.path.join(MB.DIR_OUT, 'gsf_params_%s.fits'%MB.ID)) as hdul:
             MB.zgal = hdul[0].header['ZMC']
 
-        if not MB.ztemplate:
-            if MB.SFH_FORM == -99:
-                flag_suc = make_templates(MB, tau_lim=tau_lim, nthin=nthin, delwave=delwave)
-            else:
-                flag_suc = make_templates(MB, tau_lim=tau_lim, nthin=nthin, delwave=delwave)
+        # Templates at the final redshift; remade if those in memory are at another redshift
+        # (e.g. after a fit with free redshift in this session).
+        if not MB.ztemplate or getattr(MB, 'ztemplate_z', None) != float(MB.zgal):
+            flag_suc = make_templates(MB, tau_lim=tau_lim, nthin=nthin, delwave=delwave)
             if not flag_suc:
                 return False
 
