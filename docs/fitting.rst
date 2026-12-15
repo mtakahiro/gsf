@@ -21,10 +21,15 @@ Fitting (execution flag 2)
      max(``NMC``/10, 1000) steps), sampling stops there.
    - ``ZEUS``: the ensemble slice sampler `zeus <https://zeus-mcmc.readthedocs.io>`__.
    - ``NEST``: nested sampling with `dynesty <https://dynesty.readthedocs.io>`__, with ``NMC`` live points.
-     The run stops when the remaining evidence is below 0.01 or at 20 x ``NMC`` iterations, whichever comes
-     first (a warning is issued in the latter case).
+     It uses the same model and likelihood as ``EMCEE``. The uniform bounds of the parameters, the redshift
+     prior and ``AVPRIOR_SIGMA`` enter through the prior transform; the SFH prior (``NORDER_SFH_PRIOR``) and
+     ``NEBULAE_PRIOR`` stay in the likelihood. The run stops when the remaining log-evidence is below ``DLOGZ``
+     (or at ``NEST_MAXCALL`` likelihood calls, with a warning). The log-evidence and its error are written to
+     the ``gsf_params`` header (``LOGZ``, ``LOGZERR``), e.g. to compare models with and without AGN. With the
+     SFH or nebular prior on, ``LOGZ`` is offset by a constant, so compare it only between runs with the same
+     priors.
 
-   With ``NCPU`` > 1, the likelihood is evaluated in parallel (emcee and zeus).
+   With ``NCPU`` > 1, the likelihood is evaluated in parallel.
 
 
 Likelihood

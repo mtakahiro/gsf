@@ -29,8 +29,9 @@ Common problems
 - **ImportError about FSPS / SPS_HOME**: set ``SPS_HOME`` to the FSPS directory (see :doc:`install`).
 - **AGN component dominates or the fit fails with ADD_AGN**: with the default power-law AGN model,
   ``AGNTAUMIN``/``AGNTAUMAX`` are slopes; the defaults (5 to 15) are not sensible slopes. Set, e.g., -3 to 3.
-- **Nested sampling stops "at the iteration/call limit"**: very high-S/N data make the posterior narrow,
-  which is slow for nested sampling. Use ``MC_SAMP EMCEE``, or increase ``NMC`` (the number of live points).
+- **Nested sampling stops "at the call limit"**: very high-S/N data make the posterior narrow, which is slow
+  for nested sampling (it needs about ``NMC`` x the information, in nats, iterations). Raise ``NEST_MAXCALL``,
+  or use ``MC_SAMP EMCEE``.
 - **Very large chi-square with good-looking fits**: catalog errors may be unrealistically small (e.g. S/N of
   several hundred). Consider adding a systematic error floor to the catalog, or ``F_ERR 1``.
 

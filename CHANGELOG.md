@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Nested sampling
+- `MC_SAMP NEST` now uses the same model and likelihood as emcee. Before, it left out the nebular and AGN
+  templates, `xhi`, every prior, `USE_UPLIM` and `SNLIM`, and treated spectral pixels as upper limits.
+- Priors with an inverse CDF (parameter bounds, redshift prior, `AVPRIOR_SIGMA`) go into dynesty's prior
+  transform; the SFH and nebular priors stay in the likelihood.
+- No iteration limit; the run stops at `DLOGZ` (default 0.1) or `NEST_MAXCALL` likelihood calls.
+  Random-walk sampling by default (`NEST_SAMPLE`). Parallel with `NCPU` > 1. `NEST_SEED` for reproducibility.
+- The log-evidence is written to the `gsf_params` header and the chain file (`LOGZ`, `LOGZERR`, `NLIVE`, `NCALL`).
+
 ## v2.1.0 - 2026-12-14
 
 Python 3.13 / NumPy 2.x support, bug fixes, and speed-ups.

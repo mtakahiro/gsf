@@ -37,6 +37,18 @@ Fitting
    * - ``MC_SAMP``
      - str
      - Sampler: ``EMCEE`` (default; emcee with differential-evolution moves), ``ZEUS`` (or ``SLICE``, ``2``; zeus ensemble slice sampler), or ``NEST`` (or ``1``; dynesty nested sampling, needs ``pip install -e ".[nested]"``).
+   * - ``DLOGZ``
+     - float
+     - Nested sampling (``MC_SAMP NEST``) stops when the estimated remaining log-evidence is below this. Default 0.1.
+   * - ``NEST_SAMPLE``
+     - str
+     - Nested sampling: how new live points are drawn; any dynesty ``sample`` method (``rwalk``, ``unif``, ``slice``, ``rslice``, ``auto``). Default ``rwalk``.
+   * - ``NEST_MAXCALL``
+     - int
+     - Nested sampling: limit on the number of likelihood calls (a warning is issued if it is reached). Default 5000 x ``NMC``.
+   * - ``NEST_SEED``
+     - int
+     - Nested sampling: random seed, for reproducible runs. Default: none.
    * - ``FNELD``
      - int/str
      - Minimizer for the initial parameters: 0=Powell, 1=Nelder-Mead, 2=leastsq, or any `lmfit method <https://lmfit.github.io/lmfit-py/fitting.html#choosing-different-fitting-methods>`__ name. Required.

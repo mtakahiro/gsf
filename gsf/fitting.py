@@ -1951,7 +1951,7 @@ class Mainbody(GsfBase):
             self.fneld = 1 
         # Nested sampling settings (MC_SAMP NEST);
         self.nest_dlogz = float(self.inputs.get('DLOGZ', 0.1))
-        self.nest_sample = str(self.inputs.get('NEST_SAMPLE', 'auto')).strip()
+        self.nest_sample = str(self.inputs.get('NEST_SAMPLE', 'rwalk')).strip()
         self.nest_seed = int(self.inputs['NEST_SEED']) if 'NEST_SEED' in self.inputs else None
         self.nest_maxcall = int(float(self.inputs['NEST_MAXCALL'])) if 'NEST_MAXCALL' in self.inputs else None
 
@@ -2376,10 +2376,9 @@ class Mainbody(GsfBase):
                 if self.f_Mdyn:
                     self.logger.warning('The dynamical-mass prior is not used in nested sampling.')
                 nlive = self.nmc # number of live points
+                # Random walks within the bounds by default: in the example (8 free parameters, information
+                # ~40 nats), 'unif' took many times longer, as the bounds shrink much more slowly than the posterior.
                 sample = self.nest_sample
-                if sample == 'auto':
-                    # Uniform sampling within the bounds becomes inefficient in many dimensions.
-                    sample = 'unif' if ptform.ndim <= 10 else 'rwalk'
                 logl_kwargs = {'skip_priors':tuple(ptform.skip_priors), 'lnpreject':-np.inf, 'f_chind':f_chind,
                     'f_prior_sfh':f_prior_sfh, 'norder_sfh_prior':norder_sfh_prior, 'SNlim':self.SNlim, 'NRbb_lim':self.NRbb_lim}
                 logl_args = (class_post, out, self.dict['fy'], self.dict['ey'], self.dict['wht2'], self.dict['NR'], self.f_dust)
