@@ -13,7 +13,6 @@ TAU0		-1 # in Gyr for tau; Randomly taken when MCMC.
 FNELD		0 # 
 NTEMP		0 # Number of parallel tempering.
 NCPU		0 # Number of multiprocessing.
-TAU_COMP	1 # comparison between different tau for each ssp when plot.
 
 #
 # Params for data
