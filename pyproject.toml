@@ -3,8 +3,6 @@ requires = [
     "setuptools>=42",
     "setuptools_scm[toml]>=6.2",
     "wheel",
-    "cibuildwheel >= 2.0.0",
-    "gitpython",
 ]
 build-backend="setuptools.build_meta"
 
@@ -47,4 +45,11 @@ readme = {file = ["README.rst"]}
 write_to = "gsf/version.py"
 
 [tool.setuptools]
-package-dir = {'gsf'='gsf'}
+# The data files in the repository's `config/` (filter curves, IGM coefficients, config.yaml) are
+# installed as `gsf/config/`, so a regular `pip install .` works without setting $GSF.
+package-dir = {"gsf" = "gsf", "gsf.config" = "config"}
+packages = ["gsf", "gsf.Logger", "gsf.tests", "gsf.config", "gsf.config.filter"]
+
+[tool.setuptools.package-data]
+"gsf.config" = ["*.txt", "*.yaml", "*.fits"]
+"gsf.config.filter" = ["*"]

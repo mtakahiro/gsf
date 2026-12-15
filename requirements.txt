@@ -1,18 +1,19 @@
+# Runtime dependencies of gsf. The authoritative list is `dependencies` in pyproject.toml
+# (gsf/tests/test_packaging.py checks that the two agree). To install gsf itself, run
+# `pip install .` (or `pip install -e ".[test]"` for development) in the repository.
 asdf
 astropy
 colorama
 corner
 dust_extinction
 emcee
+fsps>=0.4.7
 lmfit
-numdifftools
+matplotlib
 multiprocess
 numpy>=1.21
 pandas
-pytest
+pyyaml
 scipy>=1.5.1
 specutils
-sphinx_automodapi
 zeus-mcmc
-# git+https://github.com/dfm/python-fsps
-git+https://github.com/mtakahiro/gsf

@@ -2069,7 +2069,8 @@ def calc_uvj(x0, y0,
 
     
     if fil_path == None:
-        fil_path = os.path.join(os.environ['GSF'],'config/filter/')
+        from .paths import get_config_dir
+        fil_path = os.path.join(get_config_dir(), 'filter/')
 
     _,fconv = filconv(band0, x0, y0, fil_path) # f0 in fnu
     fu_t = fconv[0]
