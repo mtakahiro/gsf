@@ -42,18 +42,10 @@ variable ``SPS_HOME``. See the `python-fsps <https://github.com/dfm/python-fsps>
     export SPS_HOME=/path/to/fsps/
 
 
-The ``GSF`` environment variable
---------------------------------
-gsf reads the filter response curves and other configuration files from the ``config/`` directory of the
-repository. Set ``GSF`` to the directory that contains ``config/``:
-
-.. code-block:: bash
-
-    export GSF=/path/to/gsf/
-
-If ``GSF`` is not set, gsf uses the directory that contains the package, which works for the editable
-install above. A different location can also be given with ``CONFIG`` in the
-configuration file.
+Data files
+----------
+The filter response curves and other data files of gsf are installed with it; nothing needs to be set. To use
+filters that gsf does not have, see :ref:`Filter`.
 
 
 Checking the installation

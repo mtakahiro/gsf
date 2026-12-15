@@ -24,7 +24,7 @@ ZVIS        0 # 1 for visual inspection of the redshift fit.
 DIR_TEMP    ./templates/ # Directory of the template library.
 DIR_OUT     ./output/ # Directory for the output files.
 CAT_BB      catalog.cat # Broadband photometric catalog.
-FILTER      205,206,207 # Filter IDs; match the files in $GSF/config/filter/.
+FILTER      205,206,207 # Filter IDs; response curves <ID>.fil installed with gsf, or in DIR_FILT.
 #SKIPFILT   18 # Filters excluded from the fit.
 SNLIM       1. # Data points below this S/N are treated as upper limits.
 #MAGZP      25.0 # Magnitude zero point of the catalog.

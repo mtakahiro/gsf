@@ -37,7 +37,7 @@ from .function_igm import get_XI
 from .function_class import IGM_MODELS
 
 from .Logger.GsfBase import GsfBase
-from .paths import get_config_dir
+from .paths import get_config_dir, filter_file
 ############################
 py_v = (sys.version_info[0])
 if py_v > 2:
@@ -616,7 +616,16 @@ class Mainbody(GsfBase):
             self.DIR_OUT = './'
 
         # Filter response curve directory, if bb catalog is provided.
-        self.DIR_FILT = os.path.join(self.config_path, 'filter/')
+        # Filter response curves: from DIR_FILT if given (a folder with your own curves, which needs only the
+        # ones you add or replace), otherwise, and for any curve not in it, from those installed with gsf.
+        if 'DIR_FILT' in self.inputs and str(self.inputs['DIR_FILT']).strip():
+            self.DIR_FILT = os.path.join(os.path.expandvars(os.path.expanduser(str(self.inputs['DIR_FILT']).strip())), '')
+            if not os.path.isdir(self.DIR_FILT):
+                self.logger.warning('DIR_FILT %s does not exist; using the filters installed with gsf.'%self.DIR_FILT)
+            else:
+                self.logger.debug('Filter curves are read from %s, then from those installed with gsf.'%self.DIR_FILT)
+        else:
+            self.DIR_FILT = os.path.join(self.config_path, 'filter/')
         try:
             self.filts = inputs['FILTER']
             self.filts = [x.strip() for x in self.filts.split(',')]
@@ -629,7 +638,7 @@ class Mainbody(GsfBase):
 
         self.band = {}
         for ii in range(len(self.filts)):
-            fd = np.loadtxt(self.DIR_FILT + self.filts[ii] + '.fil', comments='#')
+            fd = np.loadtxt(filter_file(self.filts[ii], self.DIR_FILT), comments='#')
             self.band['%s_lam'%(self.filts[ii])] = fd[:,1]
             self.band['%s_res'%(self.filts[ii])] = fd[:,2] / np.max(fd[:,2])
             ffil_cum = np.cumsum(fd[:,2])
@@ -641,7 +650,7 @@ class Mainbody(GsfBase):
         self.filts_rf = '93,141,95,220,160'.split(',')
         self.band_rf = {}
         for ii in range(len(self.filts_rf)):
-            fd = np.loadtxt(self.DIR_FILT + self.filts_rf[ii] + '.fil', comments='#')
+            fd = np.loadtxt(filter_file(self.filts_rf[ii], self.DIR_FILT), comments='#')
             self.band_rf['%s_lam'%(self.filts_rf[ii])] = fd[:,1]
             self.band_rf['%s_res'%(self.filts_rf[ii])] = fd[:,2] / np.max(fd[:,2])
 

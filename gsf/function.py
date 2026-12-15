@@ -12,6 +12,7 @@ import scipy.interpolate as interpolate
 from scipy.interpolate import interp1d
 import logging
 _logger = logging.getLogger('gsf.function')
+from .paths import filter_file
 from colorama import Fore, Back, Style
 from datetime import datetime
 
@@ -1812,7 +1813,7 @@ def filconv_cen(band0, l0, f0, DIR='FILT/'):
     fnu  = np.zeros(len(band0), dtype='float')
     lcen = np.zeros(len(band0), dtype='float')
     for ii in range(len(band0)):
-        fd = np.loadtxt(DIR + '%s.fil'%str(band0[ii]), comments='#')
+        fd = np.loadtxt(filter_file(band0[ii], DIR), comments='#')
         lfil = fd[:,1]
         ffil = fd[:,2]
 
@@ -2028,7 +2029,7 @@ def filconv(band0, l0, f0, DIR, fw=False, f_regist=True, MB=None, has_unit=False
                 ffil_lib = dict(getattr(MB, 'ffil_lib', {}))
 
         if f_regist:
-            fd = np.loadtxt(DIR + '%s.fil'%key, comments='#')
+            fd = np.loadtxt(filter_file(key, DIR), comments='#')
             lfil, ffil = _sorted_filter(fd[:,1], fd[:,2])
             lcen[ii] = np.sum(lfil*ffil)/np.sum(ffil)
             width = _filter_width(lfil, ffil)
@@ -2071,7 +2072,7 @@ def fil_fwhm(band0, DIR):
     '''
     fwhm = np.zeros(len(band0), dtype='float')
     for ii in range(len(band0)):
-        fd = np.loadtxt(DIR + band0[ii] + '.fil', comments='#')
+        fd = np.loadtxt(filter_file(band0[ii], DIR), comments='#')
         lfil = fd[:,1]
         ffil = fd[:,2]
 

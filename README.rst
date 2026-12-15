@@ -57,11 +57,6 @@ python-fsps also needs the `FSPS <https://github.com/cconroy20/fsps>`__ data fil
     git clone https://github.com/cconroy20/fsps.git /path/to/fsps
     export SPS_HOME=/path/to/fsps/
 
-gsf's data files (filter curves, IGM coefficients) live in the ``config/`` directory of the clone and are
-installed with the package, so ``GSF`` does not need to be set. To use your own copy of them (e.g. with
-filters you added), set ``GSF`` to the directory that contains that ``config/`` (``export GSF=/path/to/gsf/``),
-or give ``CONFIG`` in the input file.
-
 Optional extras: ``pip install -e ".[nested]"`` for nested sampling, and ``pip install -e ".[test]"`` to run the
 tests with ``python -m pytest gsf/tests``.
 
