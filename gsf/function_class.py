@@ -134,6 +134,29 @@ class _ModelProjection():
         ok = (den > 0) & (npt >= 2)
         return np.where(ok, num / np.where(ok, den, 1.), 0.)
 
+    def _distance_factor(self, zmc):
+        '''Flux scaling from the template redshift `MB.zgal` to `zmc`.
+
+        Templates are made for a source at `MB.zgal`, with fnu = L_nu * (1+z) / (4 pi D_L^2), so that each
+        amplitude is a mass. Moving the source to `zmc` scales the flux by
+        [(1+zmc)/D_L(zmc)^2] / [(1+zgal)/D_L(zgal)^2]; with this, the amplitudes mean the same mass for
+        any template redshift (e.g. templates remade at the best-fit redshift after the fit).
+        '''
+        zgal = float(self.MB.zgal)
+        zmc = float(zmc)
+        if zmc == zgal:
+            return 1.
+        key = (zgal, zmc, id(self.MB.cosmo))
+        hit = getattr(self, '_dist_cache', None)
+        if hit is not None and hit[0] == key:
+            return hit[1]
+        cosmo = self.MB.cosmo
+        dl_g = cosmo.luminosity_distance(zgal).value
+        dl_m = cosmo.luminosity_distance(zmc).value
+        fac = (1. + zmc) / (1. + zgal) * (dl_g / dl_m)**2
+        self._dist_cache = (key, fac)
+        return fac
+
     def _attenuate(self, lam_r, yy, zmc, Av, xhi, f_apply_igm, f_apply_dust):
         if f_apply_igm:
             yy = yy * self._igm_transmission(lam_r, zmc, xhi=xhi)
@@ -164,7 +187,7 @@ class _ModelProjection():
         if lib_all:
             lam_r = xx / (1. + zgal)
             yy = self._attenuate(lam_r, yy, zmc, Av, xhi, f_apply_igm, f_apply_dust)
-            return nr, yy, lam_r * (1. + zmc)
+            return nr, yy * self._distance_factor(zmc), lam_r * (1. + zmc)
 
         NRbb_lim = self.MB.NRbb_lim
         yy_out = np.zeros(len(yy), dtype=float)
@@ -195,7 +218,7 @@ class _ModelProjection():
             tmp[ok] = fbb[jj[ok]]
             yy_out[con_bb] = tmp
 
-        return nr, yy_out, xx
+        return nr, yy_out * self._distance_factor(zmc), xx
 
     def _bb_lib(self, name):
         '''Rows of the full library `MB.<name>_all` that any filter can see within the redshift range.'''
@@ -772,7 +795,7 @@ class Func(_ModelProjection):
         # How much does this cost in time?
         if round(zmc,nprec) != round(self.MB.zgal,nprec):
             xx_s = xx / (1+self.MB.zgal) * (1+zmc)
-            yy_s = interp_nearest(xx, yy, xx_s)
+            yy_s = interp_nearest(xx, yy, xx_s) * self._distance_factor(zmc)
         else:
             xx_s = xx
             yy_s = yy
@@ -1180,7 +1203,7 @@ class Func_tau(_ModelProjection):
         # How much does this cost in time?
         if round(zmc,nprec) != round(self.MB.zgal,nprec):
             xx_s = xx / (1+self.MB.zgal) * (1+zmc)
-            yy_s = interp_nearest(xx, yy, xx_s)
+            yy_s = interp_nearest(xx, yy, xx_s) * self._distance_factor(zmc)
         else:
             xx_s = xx
             yy_s = yy

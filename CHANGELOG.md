@@ -19,6 +19,10 @@ All notable changes to this project will be documented in this file.
   20`; now 0.14% against a fine-grid integral). A filter narrower than a spectral pixel now gets the
   interpolated flux instead of 0. `filconv` no longer resamples the cached filter curves.
 - Spectral pixels are taken from the templates at their rest-frame wavelength (linear interpolation).
+- With free redshift, the model flux is scaled by (1+z)/D_L^2 from `ZMC` to the redshift of each sample, so
+  that the amplitudes are masses at that redshift, as in the templates. Before, the amplitudes absorbed the
+  change in distance (a few percent for dz ~ 0.03 at z ~ 2), and the plots, made with templates remade at the
+  best-fit redshift, showed a model brighter than the fit by that factor.
 - `get_template` returns the data wavelengths (spectral pixels and filter centres) rather than shifted ones.
   `deltaz_lim` and `nprec` are kept as arguments but are no longer used.
 - The same code is shared by `Func` and `Func_tau`, including `get_template_single` (used for the plots), which

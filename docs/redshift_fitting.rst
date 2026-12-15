@@ -14,6 +14,9 @@ To save time and disk space, gsf generates templates only at the input redshift,
 - Spectral pixels are taken from the templates at the rest-frame wavelength of each pixel (linear
   interpolation). Pixels whose rest-frame wavelength falls outside the template spectrum take its edge value,
   so keep the redshift range small compared with the wavelength range of the spectrum.
+- The flux is scaled by :math:`(1+z)/D_L(z)^2` relative to ``ZMC``, as if the templates had been made at the
+  redshift of the sample. The amplitudes are therefore masses whatever the template redshift; e.g., after the
+  fit the templates are remade at the best-fit redshift for the plots, and the posterior model stays the same.
 
 The model is therefore a continuous function of redshift. (Before v2.2, gsf switched between three
 approximations at 0.1 from ``ZMC``, which made the likelihood jump there.) Free redshift costs about three times

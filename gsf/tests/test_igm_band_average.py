@@ -67,6 +67,12 @@ def _model(MB, fnc, zmc, Av=0.5, xhi=None, igm=True, dust=True):
     return nr, yy, xx
 
 
+def _dist(zmc, zgal=ZGAL):
+    """Flux scaling for moving the source from zgal to zmc: (1+z)/D_L^2."""
+    d = lambda z: (1 + z) / WMAP9.luminosity_distance(z).value**2
+    return d(zmc) / d(zgal)
+
+
 def test_igm_models():
     assert IGM_MODELS == ('INOUE', 'DIJKSTRA')
     assert _make(igm_model='INOUE')[1].use_inoue
@@ -109,7 +115,7 @@ def test_broadband_is_filter_average_of_attenuated_spectrum(dust_model):
         yd = np.empty(len(lam_r))
         yd[f[2].astype(int)] = f[0]
         bb = nr >= MB.NRbb_lim
-        ref = _band_ref(MB, lam_r * (1 + zmc), yd)
+        ref = _band_ref(MB, lam_r * (1 + zmc), yd) * _dist(zmc)
         assert np.allclose(yy[bb], ref, rtol=1e-3, atol=1e-6 * ref.max())
 
 
@@ -120,11 +126,26 @@ def test_spectral_pixels_follow_redshift():
     sp = nr < MB.NRbb_lim
     # The model at a data pixel is the template at the rest-frame wavelength of that pixel.
     lam_r = xx[sp] / (1 + zmc)
-    expect = np.interp(lam_r, MB.lib_all[:,1] / (1 + ZGAL), MB.lib_all[:,2])
+    expect = np.interp(lam_r, MB.lib_all[:,1] / (1 + ZGAL), MB.lib_all[:,2]) * _dist(zmc)
     # Pixels whose rest-frame wavelength is outside the library spectrum take its edge value.
     inside = lam_r * (1 + ZGAL) >= xx[sp].min()
     assert inside.sum() > 0.9 * len(inside)
     assert np.allclose(yy[sp][inside], expect[inside], rtol=1e-3)
+
+
+def test_independent_of_template_redshift():
+    '''Same model at zmc from templates made at zgal or at zmc (with the distance scaling of templates.py).'''
+    zmc = ZGAL + 0.2
+    MB1, fnc1 = _make(zgal=ZGAL)
+    MB2, fnc2 = _make(zgal=zmc)
+    # Templates at zmc: same rest-frame spectrum, fnu scaled by (1+z)/D_L^2.
+    MB2.lib_all[:,2] *= _dist(zmc)
+    y1 = _model(MB1, fnc1, zmc, Av=0.4)[1]
+    lib = MB2.lib
+    bb1 = MB1.lib[:,0] >= MB1.NRbb_lim
+    y2 = fnc2._project(lib[:,0], lib[:,1], lib[:,2], zmc, 0.4, full=(MB2.lib_all[:,1], MB2.lib_all[:,2]))[1]
+    bb2 = lib[:,0] >= MB2.NRbb_lim
+    assert np.allclose(y1[bb1], y2[bb2], rtol=1e-3, atol=1e-6 * y1[bb1].max())
 
 
 def test_continuous_in_redshift():
