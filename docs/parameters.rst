@@ -57,7 +57,10 @@ Fitting
      - Nested sampling: random seed, for reproducible runs. Default: none.
    * - ``FNELD``
      - int/str
-     - Minimizer for the initial parameters: 0=Powell, 1=Nelder-Mead, 2=leastsq, or any `lmfit method <https://lmfit.github.io/lmfit-py/fitting.html#choosing-different-fitting-methods>`__ name. Required.
+     - Minimizer for the initial parameters: 0=Powell, 1=Nelder-Mead, 2=leastsq, or any `lmfit method <https://lmfit.github.io/lmfit-py/fitting.html#choosing-different-fitting-methods>`__ name. Required. Local minimizers (Powell, Nelder-Mead, leastsq) start once from each metallicity of the grid; global ones (``differential_evolution``, ``basinhopping``, ``ampgo``, ``shgo``, ``dual_annealing``, ``brute``) run once, with metallicity free (see ``INIT_ZLOOP``).
+   * - ``INIT_ZLOOP``
+     - int
+     - 1: run a global minimizer (``FNELD``) once for each metallicity of the grid, as for local minimizers, and keep the best fit. Default 0 (one run, metallicity free).
    * - ``NCPU``
      - int
      - Number of processes for sampling (default 0, i.e. one). Values >1 use a process pool (needs the ``fork`` start method); this helps when the likelihood is expensive, e.g. long spectra.
@@ -515,6 +518,8 @@ Keyword index
    * - ``FIR_FILTER``
      - `Data`_
    * - ``FNELD``
+     - `Fitting`_
+   * - ``INIT_ZLOOP``
      - `Fitting`_
    * - ``FORCE_AGE``
      - `Stellar templates (non-parametric SFH)`_

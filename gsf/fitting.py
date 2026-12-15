@@ -153,7 +153,7 @@ class Mainbody(GsfBase):
                             ],
 
             'Fitting' : ['MC_SAMP', 'NMC', 'NWALK', 'NMCZ', 'NWALKZ', 
-                         'FNELD', 'NCPU', 'F_ERR', 'ZVIS', 'F_MDYN',
+                         'FNELD', 'INIT_ZLOOP', 'NCPU', 'F_ERR', 'ZVIS', 'F_MDYN',
                          'NTEMP', 'DISP', 'SIG_TEMP', 'VDISP', 
                          'FORCE_AGE', 'NORDER_SFH_PRIOR', 'NEBULAE_PRIOR',
                          'F_XHI', 'DLOGZ', 'NEST_SAMPLE', 'NEST_SEED', 'NEST_MAXCALL'],
@@ -357,6 +357,10 @@ class Mainbody(GsfBase):
             self.fneld = int(self.fneld)
         except (TypeError, ValueError):
             pass
+
+        # Initial fit with a global minimizer (e.g. FNELD differential_evolution): one run with metallicity
+        # free (default), or one run per metallicity of the grid (INIT_ZLOOP 1), as for local minimizers.
+        self.init_zloop = str(self.inputs.get('INIT_ZLOOP', '0')).strip().lower() in ('1', 'true', 'yes')
 
         # Number of processes for sampling;
         try:
@@ -1360,7 +1364,7 @@ class Mainbody(GsfBase):
                     color='orange', edgecolor='k', label='Observed photometry', zorder=4)
 
             # Write prob distribution;
-            get_chi2(self.z_prior, fy_cz, ey_cz, x_cz, fm_tmp, xm_tmp/(1+self.zgal), self.file_zprob)
+            self.zprob = get_chi2(self.z_prior, fy_cz, ey_cz, x_cz, fm_tmp, xm_tmp/(1+self.zgal), None)
 
             self.logger.info('Preliminary redshift fit...')
             res_cz, fitc_cz = check_redshift(
@@ -1599,12 +1603,11 @@ class Mainbody(GsfBase):
             self.logger.debug('z-distribution figure is not generated.')
             pass
 
-        if os.path.exists(self.file_zprob):
+        zprob = getattr(self, 'zprob', None)
+        if zprob is not None and np.nanmax(zprob['pz']) > 0:
             # Also, make zprob;
-            fd = ascii.read(self.file_zprob)
-            z = fd['z']
-            pz = fd['p(z)']
-            pz /= pz.max()
+            z = zprob['z']
+            pz = zprob['pz'] / np.nanmax(zprob['pz'])
 
             # prob:
             ax2.plot(z, pz, linestyle='-', linewidth=1, color='r', label='')
@@ -2450,22 +2453,20 @@ class Mainbody(GsfBase):
             burnin = 0 # The saved chain has already been burnt in.
             savepath = self.DIR_OUT
 
-            use_pickl = False
-            use_pickl = True
-            if use_pickl:
-                cpklname = 'gsf_chain_' + self.ID + '.cpkl'
-                tree_chain = {'chain':flatchain,
-                              'burnin':burnin, 'nwalkers':self.nwalk,'niter':self.nmc,'ndim':self.ndim}
-                if self.f_nested:
-                    # Nested sampling: equally-weighted samples; no walkers.
-                    tree_chain.update({'nwalkers':0, 'niter':len(flatchain), 'logz':res.logz, 'logzerr':res.logzerr,
-                                       'nlive':res.nlive, 'ncall':res.ncall})
-                savecpkl(tree_chain, savepath+cpklname) # Already burn in
-            else:
-                cpklname = 'gsf_chain_' + self.ID + '.asdf'
-                tree = {'chain':flatchain.to_dict(), 'burnin':burnin, 'nwalkers':self.nwalk,'niter':self.nmc,'ndim':self.ndim}
-                af = asdf.AsdfFile(tree)
-                af.write_to(savepath+cpklname, all_array_compression='zlib')
+            # Into the output file gsf_<ID>.asdf (section 'chain', and 'zprob' if computed in this run).
+            # Results derived from an earlier chain (sed, sfh, params) are dropped; they are rewritten later.
+            from .output import update_output, chain_section, DERIVED_SECTIONS
+            settings = {'burnin':burnin, 'nwalkers':self.nwalk, 'niter':self.nmc, 'ndim':self.ndim}
+            if self.f_nested:
+                # Nested sampling: equally-weighted samples; no walkers.
+                settings.update({'nwalkers':0, 'niter':len(flatchain), 'logz':res.logz, 'logzerr':res.logzerr,
+                                 'nlive':res.nlive, 'ncall':res.ncall})
+            sections = {'chain': chain_section(flatchain, **settings)}
+            zprob = getattr(self, 'zprob', None)
+            if zprob is not None:
+                sections['zprob'] = zprob
+            update_output(savepath, self.ID, sections,
+                          drop=DERIVED_SECTIONS + ('params',) + (() if zprob is not None else ('zprob',)))
 
             stop_mc = timeit.default_timer()
             tcalc_mc = stop_mc - start_mc

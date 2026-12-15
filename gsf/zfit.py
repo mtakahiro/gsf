@@ -151,7 +151,7 @@ def check_redshift(fobs, eobs, xobs, fm_tmp, xm_tmp, zbest, zprior, prior, NR, d
     import io, contextlib, logging
     _buf = io.StringIO()
     with contextlib.redirect_stdout(_buf):
-        res_cz = mini_cz.emcee(burn=int(nmc_cz/2), steps=nmc_cz, thin=nthin, nwalkers=nwalk_cz, params=out_cz.params, is_weighted=True)
+        res_cz = mini_cz.emcee(burn=int(nmc_cz/2), steps=nmc_cz, thin=nthin, nwalkers=nwalk_cz, params=out_cz.params, is_weighted=True, progress=False)
     if _buf.getvalue().strip():
         logging.getLogger('gsf.zfit').debug(_buf.getvalue().strip())
 
@@ -168,14 +168,16 @@ def get_chi2(zz_prob, fy_cz, ey_cz, x_cz, fm_tmp, xm_tmp, file_zprob, rms_lim=1e
         observed values.
     fm_tmp, xm_tmp :
         template.
-    file_zprob : str
-        output file
+    file_zprob : str or None
+        If given, the probability is also written to this text file.
+
+    Returns
+    -------
+    dict with 'z', 'chi2' and 'pz' (unnormalised probability).
     '''
     mask = (ey_cz<rms_lim)
     prob_cz = np.zeros(len(zz_prob), float)
- 
-    fw = open(file_zprob, 'w')
-    fw.write('# z p(z)\n')
+    chi2_cz = np.zeros(len(zz_prob), float)
  
     for ii in range(len(zz_prob)):
         z = zz_prob[ii]
@@ -185,6 +187,11 @@ def get_chi2(zz_prob, fy_cz, ey_cz, x_cz, fm_tmp, xm_tmp, file_zprob, rms_lim=1e
         wht = 1./np.square(ey_cz)
         lnprob_cz = -0.5 * np.nansum( np.square((fm_s - fy_cz)[mask] * np.sqrt(wht[mask])) ) # i.e. (residual/sigma)^2
         prob_cz[ii] = np.exp(lnprob_cz)
-        fw.write('%.3f %.3e\n'%(z,prob_cz[ii]))
-        
-    fw.close()
+        chi2_cz[ii] = -2 * lnprob_cz
+
+    if file_zprob:
+        with open(file_zprob, 'w') as fw:
+            fw.write('# z p(z)\n')
+            for z, p in zip(zz_prob, prob_cz):
+                fw.write('%.3f %.3e\n'%(z, p))
+    return {'z': np.asarray(zz_prob, dtype=float), 'chi2': chi2_cz, 'pz': prob_cz}

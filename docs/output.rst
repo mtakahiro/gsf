@@ -3,7 +3,7 @@
 Output files
 ============
 
-gsf writes the following files to ``DIR_OUT`` (``<ID>`` is the object ID).
+gsf writes one data file and four figures per object to ``DIR_OUT`` (``<ID>`` is the object ID).
 
 .. list-table::
    :widths: 12 30
@@ -11,31 +11,51 @@ gsf writes the following files to ``DIR_OUT`` (``<ID>`` is the object ID).
 
    * - File
      - Content
-   * - ``gsf_params_<ID>.fits``, ``.asdf``
-     - 16th/50th/84th percentiles of the fitting parameters (amplitudes, metallicity, Av, redshift, nebular, AGN,
-       and dust parameters) and the stellar mass. The header (``meta`` in the asdf file) also includes the
-       goodness of fit and the calculation time; see `Goodness of fit`_.
-   * - ``gsf_chain_<ID>.cpkl``
-     - The MCMC chain (a pickled dictionary; ``chain`` is a pandas DataFrame with one column per free parameter),
-       already burnt in and thinned.
    * - ``gsf_<ID>.asdf``
-     - Results of step 3, in three parts: ``primary_params`` (e.g. stellar mass, UV magnitude, UV slope, SFRs,
-       Av, as 16/50/84th percentiles), ``sfh`` (star formation and metallicity histories, and mass-weighted ages
-       and metallicities), and ``sed`` (observed data, model spectra and model fluxes, line fluxes, and fit statistics).
+     - All results, in sections (below).
    * - ``gsf_spec_<ID>.png``
-     - SED with the posterior model.
+     - SED with the posterior model and the residuals.
    * - ``gsf_sfh_<ID>.png``
-     - Star formation and metallicity histories.
+     - Star formation history (and metallicity history, when it varies).
    * - ``gsf_corner_<ID>.png``, ``gsf_chain_<ID>.png``
-     - Corner plot and traces of the chain.
-   * - ``zprob_<ID>.txt``
-     - Redshift probability from the preliminary redshift fit.
+     - Corner plot and walker traces.
+
+Sections of ``gsf_<ID>.asdf``:
+
+.. list-table::
+   :widths: 12 30
+   :header-rows: 1
+
+   * - Section
+     - Content
+   * - ``params``
+     - Fitting step. ``main``: 16th/50th/84th percentiles of the fitting parameters (amplitudes, metallicity, Av,
+       redshift, nebular, AGN and dust parameters) and the stellar mass; ``meta``: the goodness of fit and the
+       calculation time (see `Goodness of fit`_), with descriptions in ``comments``.
+   * - ``chain``
+     - Fitting step. Posterior samples, already burnt in and thinned: ``samples`` (one array per free parameter,
+       in the order of ``names``) and the sampler settings (``burnin``, ``nwalkers``, ``niter``, ``ndim``; for
+       nested sampling also ``logz``, ``logzerr``, ``nlive``, ``ncall``).
+   * - ``zprob``
+     - Fitting step, with spectra. Redshift probability of the preliminary redshift fit (``z``, ``chi2``, ``pz``).
+   * - ``primary_params``
+     - Plotting step. E.g. stellar mass, UV magnitude, UV slope, SFRs and Av, as 16/50/84th percentiles.
+   * - ``sfh``
+     - Plotting step. Star formation and metallicity histories, and mass-weighted ages and metallicities.
+   * - ``sed``
+     - Plotting step. Observed data, model spectra and model fluxes, line fluxes, and fit statistics.
+
+A new fit replaces ``params``, ``chain`` and ``zprob``, and removes ``primary_params``, ``sfh`` and ``sed``
+(made from the earlier chain) until the plotting step writes them again.
+
+(Before v2.2, these were separate files: ``gsf_params_<ID>.fits`` and ``.asdf``, ``gsf_chain_<ID>.cpkl`` and
+``zprob_<ID>.txt``. gsf still reads them, e.g. to make figures from an earlier fit with step 3.)
 
 Goodness of fit
 ---------------
 
-The header of ``gsf_params_<ID>.fits`` (and ``meta`` of ``gsf_params_<ID>.asdf``) gives the goodness of fit of
-the posterior-median model, with the data and the likelihood used in the fit (see :doc:`fitting`):
+``params/meta`` gives the goodness of fit of the posterior-median model, with the data and the likelihood used in
+the fit (see :doc:`fitting`):
 
 .. list-table::
    :widths: 12 30
@@ -69,9 +89,20 @@ Reading the results in Python:
 
     import asdf
     af = asdf.open('output/gsf_43114.asdf')
-    print(af['primary_params']['MSTEL_50'])   # median log stellar mass
+    print(af['params']['main']['zmc'])        # redshift: 16th, 50th, 84th percentiles
+    print(af['params']['meta']['chi2nu'])     # reduced chi-square of the posterior-median model
+    samples = af['chain']['samples']          # posterior samples, e.g. samples['AV0']
+    print(af['primary_params']['MSTEL_50'])   # median stellar mass
     sfh = af['sfh']['SFH']                    # star formation history
     model = af['sed']['MODEL']                # model spectra (e.g. 'wave', 'fnu_50')
+
+or with the readers of gsf, which also read the files of earlier versions:
+
+.. code-block:: python
+
+    from gsf.output import read_params, read_chain
+    params = read_params('output', '43114')   # params[1].data['zmc'], params[0].header['CHI2NU']
+    chain = read_chain('output', '43114')     # chain['chain'] is a pandas DataFrame
 
 Notes on derived quantities:
 

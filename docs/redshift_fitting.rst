@@ -23,5 +23,5 @@ approximations at 0.1 from ``ZMC``, which made the likelihood jump there.) Free 
 as much per likelihood call as fixed redshift; coarser templates (``--delwave``, see :doc:`example`) reduce
 the cost.
 
-gsf first runs a preliminary redshift fit (see :doc:`fitting`), whose redshift probability is written to
-``zprob_<ID>.txt``.
+gsf first runs a preliminary redshift fit (see :doc:`fitting`), whose redshift probability is written to the
+``zprob`` section of ``gsf_<ID>.asdf``.

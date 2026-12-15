@@ -234,8 +234,8 @@ def run_gsf_all(parfile, fplt, cornerplot=True, f_plot_chain=True, f_Alog=True, 
     if fplt <= 3 and flag_suc:
 
         # Use the final redshift;
-        with fits.open(os.path.join(MB.DIR_OUT, 'gsf_params_%s.fits'%MB.ID)) as hdul:
-            MB.zgal = hdul[0].header['ZMC']
+        from .output import read_params
+        MB.zgal = read_params(MB.DIR_OUT, MB.ID)[0].header['ZMC']
 
         # Templates at the final redshift; remade if those in memory are at another redshift
         # (e.g. after a fit with free redshift in this session).

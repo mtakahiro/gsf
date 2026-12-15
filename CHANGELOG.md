@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### One output file per object
+- All results are written to `gsf_<ID>.asdf`, in sections: `params` (formerly `gsf_params_<ID>.fits` and
+  `.asdf`), `chain` (formerly `gsf_chain_<ID>.cpkl`; now plain arrays, one per parameter, instead of a pickle),
+  `zprob` (formerly `zprob_<ID>.txt`), and `primary_params`, `sfh`, `sed` as before. With the four figures,
+  that is five files per object instead of nine.
+- A new fit replaces `params`, `chain` and `zprob`, and removes the sections made from the earlier chain
+  (`primary_params`, `sfh`, `sed`) until the plotting step writes them again.
+- `gsf.output.read_params` and `read_chain` read the results (also the separate files of earlier versions);
+  `read_params` gives the layout of the former FITS file (`[0].header[key]`, `[1].data[column]`).
+  Step 3 (figures only) works with outputs of earlier versions.
+
+### Initial fit
+- A global minimizer (`FNELD differential_evolution`, `basinhopping`, `ampgo`, `shgo`, `dual_annealing`,
+  `brute`) runs once, with metallicity free, instead of once per metallicity of the grid: it ignores the
+  starting values and already searches all metallicities. `INIT_ZLOOP 1` restores one run per metallicity
+  (best of them kept). Local minimizers (Powell, Nelder-Mead, leastsq) still start from each metallicity.
+- The progress bar of lmfit's emcee in the preliminary redshift fit is no longer printed.
+
 ### Speed
 The model of v2.1.1 (IGM and dust averaged over each filter) integrated the full-resolution spectrum over
 every filter at each likelihood call, which made fits 10-40x slower than in v2.1.0. The same model is now
