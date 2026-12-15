@@ -503,6 +503,10 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
     tau_lim=0.001, tmp_norm=1e10, nthin=1, delwave=0, lammax=300000, f_IGM=True,
     agn_powerlaw=True):
     """
+    Make templates at the input redshift, from the z=0 templates.
+
+    Parameters
+    ----------
     MB : object
         Main class object containing configuration, cosmology, and stellar population parameters.
     ebblim : float, optional
@@ -527,10 +531,12 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
         Flag for applying IGM absorption. Currently disabled and applied during fitting (default: True).
     agn_powerlaw : bool, optional
         Flag to use simple powerlaw AGN model instead of realistic FSPS AGN (default: True).
+
     Returns
     -------
     bool
         True if template generation completed successfully.
+
     Notes
     -----
     - Supports two SFH models: standard age/metallicity grid (SFH_FORM == -99) and tau models (other values).
@@ -539,6 +545,7 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
     - Optionally includes dust emission with modified blackbody model or Draine model.
     - Outputs templates in ASDF format for efficient storage and retrieval.
     - Templates are stored in MB.af and saved to directory specified by MB.DIR_TMP.
+
     Raises
     ------
     SystemExit

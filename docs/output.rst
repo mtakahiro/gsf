@@ -3,40 +3,49 @@
 Output files
 ============
 
-Gsf generates plots of the MCMC covariance matrices, star formation histories, and SED in default. 
-It also generates the following files, so you can make your own plots of these quantities;
+gsf writes the following files to ``DIR_OUT`` (``<ID>`` is the object ID).
 
-- summary_<ID>.fits
-- chain_<ID>_corner.cpkl
-- SFH_<ID>.fits
-- gsf_spec_<ID>.asdf
+.. list-table::
+   :widths: 12 30
+   :header-rows: 1
 
-See `this notebook <https://github.com/mtakahiro/gsf/blob/master/example/Plot%20SFH%20and%20SED.ipynb>`__ 
-for how to use these files.
+   * - File
+     - Content
+   * - ``gsf_params_<ID>.fits``, ``.asdf``
+     - 16th/50th/84th percentiles of the fitting parameters (amplitudes, metallicity, Av, redshift, nebular, AGN,
+       and dust parameters) and the stellar mass. The fits header also includes the chi-square and the
+       calculation time.
+   * - ``gsf_chain_<ID>.cpkl``
+     - The MCMC chain (a pickled dictionary; ``chain`` is a pandas DataFrame with one column per free parameter),
+       already burnt in and thinned.
+   * - ``gsf_<ID>.asdf``
+     - Results of step 3, in three parts: ``primary_params`` (e.g. stellar mass, UV magnitude, UV slope, SFRs,
+       Av, as 16/50/84th percentiles), ``sfh`` (star formation and metallicity histories, and mass-weighted ages
+       and metallicities), and ``sed`` (observed data, model spectra and model fluxes, line fluxes, and fit statistics).
+   * - ``gsf_spec_<ID>.png``
+     - SED with the posterior model.
+   * - ``gsf_sfh_<ID>.png``
+     - Star formation and metallicity histories.
+   * - ``gsf_corner_<ID>.png``, ``gsf_chain_<ID>.png``
+     - Corner plot and traces of the chain.
+   * - ``zprob_<ID>.txt``
+     - Redshift probability from the preliminary redshift fit.
 
+Reading the results in Python:
 
-1.summary file
---------------
-stores statistical values (16/50/84th) for fitting parameters (e.g., amplitude) 
-as well as primary physical parameters (e.g.,stellar mass). The header also contains meta info
-such as calculation time. 
+.. code-block:: python
 
+    import asdf
+    af = asdf.open('output/gsf_43114.asdf')
+    print(af['primary_params']['MSTEL_50'])   # median log stellar mass
+    sfh = af['sfh']['SFH']                    # star formation history
+    model = af['sed']['MODEL']                # model spectra (e.g. 'wave', 'fnu_50')
 
-2.chain file
-------------
-stores MCMC-chains.
+Notes on derived quantities:
 
+- The absolute UV magnitude, Muv, is calculated for each posterior sample over 1250-1650 AA (rest frame).
+- The UV slope, beta, is calculated for each sample by fitting a power law over 1350-3000 AA (rest frame).
+- SFRs are averaged over the last 1, 10, 100, and 300 Myr of the posterior SFH.
 
-3.SFH file
-----------
-stores star formation rates (logSFR), stellar masses (logMstel), and metallicity (logZ) 
-as a function of lookback time (time). Star formation rate is the average SFR in the last `TSET_SFR` (default: 0.1Gyr) of the posetrior SFH.
-
-
-4.Spectral file
----------------
-stores the best fit model spectra for each age/tau component, as well as observed fluxes and 
-error.
-
-- Absolute UV magnitude, Muv, is calculated for each realization in the range of rest-frame wavelength range of 1250 - 1650AA using the full posterior SED spectrum. 
-- UV beta slope is calculated for each realization by fitting a single slope over a rest-frame wavelength range of 1650 - 2300AA.
+:func:`gsf.function.get_property_table` collects the main properties of many objects into one table, and
+:func:`gsf.function.get_sed_plot` plots an SED from ``gsf_<ID>.asdf``.

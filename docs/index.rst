@@ -1,27 +1,39 @@
-.. gsf documentation master file, created by
-   sphinx-quickstart on Tue Jul  7 19:45:16 2020.
-   You can adapt this file completely to your liking, but it should at least
-   contain the root `toctree` directive.
-
 gsf's documentation
 ===================
 
+**gsf** is a flexible, Python-based SED-fitting code for galaxies. It fits broadband photometry, together with
+grism, slit, or JWST/NIRSpec prism spectra if provided, using non-parametric (or functional-form) star formation
+and metallicity histories, and samples the posterior of the galaxy's physical properties with MCMC.
+
+Source code: `github.com/mtakahiro/gsf <https://github.com/mtakahiro/gsf>`__.
+
 .. toctree::
-   :maxdepth: 1
-   :caption: Contents:
+   :maxdepth: 2
+   :caption: Getting started
 
    overview.rst
    install.rst
    example.rst
-   parameters.rst
+
+.. toctree::
+   :maxdepth: 2
+   :caption: User guide
+
    input.rst
+   parameters.rst
    templates.rst
    fitting.rst
-   output.rst
    prior.rst
    redshift_fitting.rst
+   output.rst
+   tips.rst
 
-   auto/modules
+.. toctree::
+   :maxdepth: 1
+   :caption: Reference
+
+   modules.rst
+   changelog.rst
 
 Indices and tables
 ==================

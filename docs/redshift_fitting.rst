@@ -1,22 +1,22 @@
 .. _redshift_fitting:
 
-Redshift Fitting
+Redshift fitting
 ================
-While gsf is now able to search the redshift grid during the fiting process, 
-it was not originally designed to efficiently estimate the posterior for redshift. 
-Users can turn this redshift fitting functionality by turning ``F_ZMC`` to 1, 
-with ``ZMCMIN`` and ``ZMCMAX`` properly specified too, in the input configuration file.
+gsf can make redshift a free parameter (``F_ZMC 1``), within ``ZMCMIN``-``ZMCMAX``. It was not designed as a
+photometric-redshift code, though: use it to refine a redshift that is approximately known, and to propagate its
+uncertainty into the other parameters.
 
-To minimize the disk space usage, gsf generates templates only at ``ZMC`` specified in the input file. 
-How it works with redshift search is, during the fitting process, when gsf detects a large shift 
-(specifically, larger than the limiting value specified by ``deltaz_lim`` in `function_class`) in redshift from ``ZMC``,
-gsf calls the filter convolution function (`function.filconv`) to recalculate the model broadband flux for the given model, 
-to better reflect the current place of each walker in the parameter space. ``ZMC`` is also replaced to this new redshift at 
-this point. When the shift is small, gsf interpolates the model fluxes for the given set of filters 
-after applying the shift to wavelength. 
+To save time and disk space, gsf generates templates only at the input redshift, ``ZMC``. During the fit:
 
-This extra step allows more accurate parameter search for gsf with redshift as a variable, but significantly slows down the computing speed, by a factor up to 10. 
-This overhead is primarily caused by the number of data points in the model templates and filter curves. 
-To minimize the computation time, users may want to consder using sparse templates, by using ``--delwave`` argument (delta wave, in Aungstrome) when they run run_gsf.py 
-script, or by directly passing the same parameter to `maketemp` function.
+- When the redshift of a sample is within 0.1 of ``ZMC`` (``deltaz_lim`` in :class:`gsf.function_class.Func`),
+  gsf shifts the model fluxes in wavelength (nearest-neighbour). For broadband photometry this is a coarse
+  approximation, so the redshift posterior is mostly constrained by the spectra and by the Lyman break.
+- When it is further away, gsf recalculates the broadband fluxes from the full-resolution model with the filter
+  curves (:func:`gsf.function.filconv`). This is more accurate but slower.
+- The IGM absorption (Lyman break) is always calculated at the redshift of each sample.
 
+The extra steps slow down the fit, by up to a factor of ~10, mostly because of the number of wavelength points
+in the templates and filter curves. Coarser templates (``--delwave``, see :doc:`example`) reduce the cost.
+
+gsf first runs a preliminary redshift fit (see :doc:`fitting`), whose redshift probability is written to
+``zprob_<ID>.txt``.

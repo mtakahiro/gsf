@@ -281,6 +281,9 @@ class Post():
         # Masks that depend only on the data; computed once per data set.
         con_data, con_up = self._get_data_masks(fy, ey, wht, NR, SNlim, NRbb_lim)
         con_res = (model>=0) & con_data
+        if f_chind:
+            # Non-detections enter only through the upper-limit term below, not also as detections.
+            con_res &= ~con_up
         sig_con = np.sqrt(ey[con_res]**2 + model[con_res]**2 * np_exp(2 * logf))
         chi_nd = 0.0
 

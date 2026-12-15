@@ -1,100 +1,103 @@
-import numpy as np
+import sys
+
+TEMPLATE = '''#
+# Input file for gsf ver.{ver}
+# See docs/parameters.rst in the gsf repository for the full list of keywords.
+#
+
+#
+# Params for MCMC
+#
+MC_SAMP     EMCEE # EMCEE (default), ZEUS, or NEST.
+NMC         1000 # No. of iterations.
+NWALK       50 # No. of walkers; at least twice the number of free parameters.
+NMCZ        30 # No. of iterations in the preliminary redshift fit.
+NWALKZ      20 # No. of walkers in the preliminary redshift fit.
+FNELD       1 # Initial minimizer; 0=powell, 1=nelder, 2=leastsq.
+NCPU        0 # No. of processes for sampling; >1 helps for expensive likelihoods (e.g. long spectra).
+F_ERR       0 # 1 adds an error-inflation parameter, logf.
+ZVIS        0 # 1 for visual inspection of the redshift fit.
+
+#
+# Params for data
+#
+DIR_TEMP    ./templates/ # Directory of the template library.
+DIR_OUT     ./output/ # Directory for the output files.
+CAT_BB      catalog.cat # Broadband photometric catalog.
+FILTER      205,206,207 # Filter IDs; match the files in $GSF/config/filter/.
+#SKIPFILT   18 # Filters excluded from the fit.
+SNLIM       1. # Data points below this S/N are treated as upper limits.
+#MAGZP      25.0 # Magnitude zero point of the catalog.
+#DIR_EXTR   ./ # Directory of the spectra.
+#SPEC_FILE  spec.txt # Spectral file(s), comma-separated.
+#MORP       moffat # moffat, gauss, or jwst-prism (for spectra).
+#MORP_FILE  morp.txt
+#VDISP      200 # Velocity dispersion in km/s, used if MORP is not moffat or gauss.
+
+#
+# Params for SED
+#
+TAU0        -1 # Width of each age bin, in Gyr; 99 for CSP, -1 for SSP.
+AGE         0.01,0.03,0.1,0.3,1.0,3.0 # Age bins (lookback time), in Gyr.
+#AGEFIX     1.0 # Subset of AGE used in the fit.
+ZMIN        -0.8 # Min metallicity, in logZ/Zsun.
+ZMAX        0.4 # Max metallicity, in logZ/Zsun.
+DELZ        0.2 # Metallicity step.
+#ZFIX       0.0 # Metallicity fixed to this value.
+ZEVOL       0 # 1: metallicity is free for each age bin.
+AVMIN       0. # Min Av, in mag.
+AVMAX       4. # Max Av, in mag.
+#AVFIX      1.0 # Av fixed to this value.
+DUST_MODEL  0 # 0=Calzetti, 1=MW, 2=LMC, 3=SMC, 4=Kriek&Conroy.
+NIMF        1 # 0=Salpeter, 1=Chabrier, 2=Kroupa, 3=van Dokkum, 4=Dave, 5=tabulated.
+ADD_NEBULAE 0 # 1 adds nebular emission (fsps).
+#logUMIN    -2.5
+#logUMAX    -2.0
+#DELlogU    0.5
+BPASS       0 # 1 uses BPASS instead of fsps.
+
+#
+# Params for target
+#
+ID          {id}
+ZMC         {z} # Input redshift.
+F_ZMC       0 # 1: redshift is a free parameter.
+#ZMCMIN     1.0
+#ZMCMAX     3.0
+CZ0         1.0 # Initial normalization for the first spectrum.
+CZ1         1.0 # Initial normalization for the second spectrum.
+
+#
+# Far-IR dust (optional)
+#
+#FIR_FILTER  1001,1002,1003,1004,1005
+#CAT_BB_DUST fir_flux.cat
+#TDUSTMIN    20
+#TDUSTMAX    50
+#DELTDUST    5
+'''
+
 
 def get_configfile(name=None, id='', z=''):
     '''
     Purpose
     -------
-    Generate a configuration file.
+    Generate a configuration file with the commonly used keywords.
     '''
-
-    # Version;
     import gsf
     ver = gsf.__version__
 
     if name == None:
         name = 'default.input'
-        
-    fw = open(name,'w')
-    fw.write('\
-#\n\
-# Input file for ver.%s\n\
-#\n\
-#\n\
-# Params for SED\n\
-#\n\
-TAU0        -1 # in Gyr, tau for age pixels.; 99 for csp, -1 for ssp.\n\
-AGE         0.01,0.021,0.0457,0.1,0.21,0.457,1.,2.1,4.57,10.\n\
-#AGE_FIX    1.0 # if age is fixed. Comma separated float, taken from AGE.\n\
-ZFIX        0.0 # Metalicity fixed to this value.\n\
-#ZMAX       0.41 # Max metalicity.\n\
-#ZMIN       -0.8 # Min metalicity.\n\
-#DELZ       0.05\n\
-ZEVOL       0 # Variation in Z at each age pixel; 1=yes, 0=no.\n\
-AVMIN       0\n\
-AVMAX       4.0\n\
-#AVFIX      1.0 # Dust attenuation, fixed to this value.\n\
-F_ZMC         0 # redshift as a free parameter in mcmc; 1=yes, 2=no.\n\
-EZL         0.3 # redshift lower error.\n\
-EZU         0.3 # redshift upper error.\n\
-NIMF        1 # Choice of IMF. 0=Salpeter, 1=Chabrier, 2=Kroupa, 3=van Dokkum, 4=Dave, 5=tabulated, specified in imf.dat file located in the data directory.\n\
-ADD_NEBULAE 0 # Add nebular lines; 1=yes, 2=no. This cannot be done when BPASS is on.\n\
-logU        -2.0 # Ionizing parameter, in logU.\n\
-BPASS       0 # BPASS library; 1=yes, 0=no (fsps). This may take longer to calculate, as it has a higher res than fsps.\n\
-#\n\
-# params for MCMC\n\
-#\n\
-NMC         1000\n\
-NWALK       50\n\
-NMCZ        20\n\
-NWALKZ      10\n\
-FNELD       nelder # powell\n\
-NCPU        0 # Number of multiprocessing.\n\
-F_ERR       0\n\
-ZVIS        1 # Visual inspection of spectral fit.\n\
-#\n\
-# Params for data\n\
-#\n\
-DIR_TEMP    ./templates/ # Directory of the template library. \n\
-# DIR_EXTR    ./ # Directory of extracted spectra.\n\
-# SPEC_FILE  #\n\
-DIR_FILT    /Users/tmorishita/GitHub/gsf/gsf/example/filter/\n\
-CAT_BB      # Broadband photometric catalog.\n\
-#FILTER      308,309,310,311,350,351,352,353,354,355,356,357,1,4,6,202,203,204,205\n\
-SKIPFILT    None\n\
-SNLIM       1.\n\
-#\n\
-# Params for target\n\
-#\n\
-#ID         %s\n\
-PA          00\n\
-ZGAL        %s# zpeak from eazy.\n\
-CZ0         1.0 # Initial guess of spectral normalization for G102.\n\
-CZ1         1.0 # Initial guess of spectral normalization for G141.\n\
-LINE        0. # Emission line, in AA.\n\
-#\n\
-# Grism\n\
-#\n\
-# MORP        moffat\n\
-# MORP_FILE   ./output/l3_nis_f200w_G150C_s00010_moffat.txt\n\
-#\n\
-# DUST\n\
-#\n\
-#FIR_FILTER	325,326,329,330,1014\n\
-#CAT_BB_DUST	fir_flux.txt\n\
-#TDUST_LOW	0\n\
-#TDUST_HIG	22\n\
-#TDUST_DEL	1\n\
-#DIR_DUST    /PATH/To/DL07spec/\n\
-    '%(ver,id,z)
-    )
+
+    with open(name, 'w') as fw:
+        fw.write(TEMPLATE.format(ver=ver, id=id, z=z))
+    return name
 
 
 if __name__ == "__main__":
-    '''
-    '''
-    import sys
     try:
         name = sys.argv[1]
-    except:
+    except IndexError:
         name = None
-    get_configfile(name=name)
+    print('Wrote %s' % get_configfile(name=name))
