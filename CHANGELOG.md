@@ -2,7 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## v2.2.0 - 2026-12-15
+
+Fits are fast again (the photometry model of v2.1.1, without its cost), figures are made 2x faster with half
+the memory, each object has one output file, the figures are redrawn, and the command line is quiet.
+**Changed outputs:** results are now in `gsf_<ID>.asdf` only (see "One output file per object"); scripts that
+read `gsf_params_<ID>.fits` or `gsf_chain_<ID>.cpkl` can use `gsf.output.read_params` / `read_chain`, which
+also read the files of earlier versions.
 
 ### One output file per object
 - All results are written to `gsf_<ID>.asdf`, in sections: `params` (formerly `gsf_params_<ID>.fits` and
