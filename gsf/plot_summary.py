@@ -290,8 +290,12 @@ def plot_sed_summary(file_asdf, file_out=None, snlim=1.0, nsigma_limit=1.0, show
         cmax = np.nanmax(np.abs(chi[det])) if det.any() else 3
         ylimr = max(3.0, min(np.ceil(cmax * 1.2), 15))
         out_r = det & (np.abs(chi) > ylimr)
-        if out_r.any():
-            axr.plot(wo[out_r], np.sign(chi[out_r]) * ylimr * 0.9, ls='', marker=r'$\uparrow$', ms=7, color=COL_DATA)
+        # Points beyond the panel: an arrow at the edge pointing the way the point went, with its value.
+        for w_, c_ in zip(wo[out_r], chi[out_r]):
+            sgn = np.sign(c_)
+            axr.plot(w_, sgn * ylimr * 0.8, ls='', marker='^' if sgn > 0 else 'v', ms=5, color=COL_DATA, zorder=3)
+            axr.annotate(('%+.0f'%c_).replace('-', '\u2212'), (w_, sgn * ylimr * 0.8), xytext=(5, 0), textcoords='offset points',
+                         ha='left', va='center', fontsize=7, color=COL_DATA)
         axr.set_ylim(-ylimr, ylimr)
         axr.set_ylabel('(Obs. $-$ model)/$\\sigma$', fontsize=8)
         axr.yaxis.set_major_locator(ticker.MaxNLocator(3, symmetric=True, integer=True))
