@@ -10,8 +10,12 @@ Speed
 - **Coarser templates.** ``--delwave`` (Angstrom) resamples the templates; larger values are faster, in particular
   with redshift as a free parameter.
 - **Fewer parameters.** Fixing metallicity (``ZFIX``), dust (``AVFIX``), or redshift (``F_ZMC 0``) reduces the
-  number of parameters and the chain length needed. With fixed redshift, the dust and IGM curves are also reused
-  between likelihood calls.
+  number of parameters and the chain length needed. The initial fit runs one minimization per metallicity in the
+  grid, so ``ZFIX`` also shortens it (with BPASS, whose metallicity grid is coarse, ``ZFIX`` is recommended).
+- **Fixed vs. free redshift.** At a fixed redshift, the broadband model comes from small precomputed matrices
+  (exact), and a likelihood call costs well under a millisecond. When the redshift is sampled, the broadband
+  fluxes are interpolated between redshift nodes 0.001 apart (relative accuracy ~1e-5), built where the walkers
+  go; the first steps of a chain are slower while the nodes are made.
 - **Parallel sampling.** ``NCPU`` > 1 evaluates the likelihood on several processes. The overhead is a few
   milliseconds per step, so this pays off when one likelihood call is expensive (e.g. long spectra or many
   templates). For photometry-only fits, one process is usually faster.

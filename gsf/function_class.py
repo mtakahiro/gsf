@@ -27,6 +27,29 @@ def _get_zmc(par, zdefault):
 IGM_MODELS = ('INOUE', 'DIJKSTRA')
 
 
+def _grid_key(lam):
+    '''Cheap identity of a wavelength grid (length and end points), as for the IGM cache.'''
+    return (len(lam), float(lam[0]), float(lam[-1])) if len(lam) else (0, 0., 0.)
+
+
+def _lib_columns(owner, lib):
+    '''The flux columns of a template library, transposed and contiguous (one row per column).
+
+    Summing templates over rows of this array is much faster than over strided columns of `lib`.
+    Cached on `owner` per library object.
+    '''
+    cache = owner.__dict__.setdefault('_libT_cache', {})
+    key = id(lib)
+    hit = cache.get(key)
+    if hit is not None and hit[0] is lib and hit[1] == lib.shape:
+        return hit[2]
+    libT = np.ascontiguousarray(np.asarray(lib[:,2:], dtype=float).T)
+    if len(cache) > 8:
+        cache.clear()
+    cache[key] = (lib, lib.shape, libT)
+    return libT
+
+
 class _ModelProjection():
     '''Shared by `Func` and `Func_tau`: turns a model spectrum into the model for the data.
 
@@ -70,7 +93,16 @@ class _ModelProjection():
         else:
             ones = np.ones(len(lam_r), dtype=float)
             if self.use_inoue:
-                trans, x_HI = self.cls_inoue.inoue_igm_abs(lam_r, ones, zmc, cosmo=self.MB.cosmo)
+                # Inoue+14: the optical depth is zero redward of its longest Lyman line, where the
+                # transmission is exactly 1; evaluate only blueward of it.
+                lam_max = getattr(self.cls_inoue, '_lam_max', None)
+                blue = (lam_r < lam_max) if lam_max is not None else np.ones(len(lam_r), dtype=bool)
+                if blue.all():
+                    trans, x_HI = self.cls_inoue.inoue_igm_abs(lam_r, ones, zmc, cosmo=self.MB.cosmo)
+                else:
+                    trans, x_HI = ones, None
+                    if blue.any():
+                        trans[blue], x_HI = self.cls_inoue.inoue_igm_abs(lam_r[blue], ones[blue], zmc, cosmo=self.MB.cosmo)
             else:
                 trans, x_HI = dijkstra_igm_abs(lam_r, ones, zmc, cosmo=self.MB.cosmo, x_HI=x_HI_lin)
             if len(cache) > 8:
@@ -79,14 +111,46 @@ class _ModelProjection():
         self.MB.x_HI = x_HI
         return trans
 
-    def _dust_factor(self, lam_r, Av):
-        '''Dust attenuation factor at rest-frame wavelengths `lam_r`, in the input order.'''
+    def _dust_factor_direct(self, lam_r, Av):
+        '''Dust attenuation factor at rest-frame wavelengths `lam_r`, in the input order (no cache).'''
         n = len(lam_r)
         idx = np.arange(n, dtype=float)
         yyd, _, nrd = apply_dust(np.ones(n, dtype=float), lam_r, idx, Av, dust_model=self.dust_model)
         fac = np.empty(n, dtype=float)
         fac[np.asarray(nrd).astype(int)] = yyd
         return fac
+
+    def _dust_curve(self, lam_r):
+        '''ln(attenuation) per unit Av on the grid `lam_r`, or None if the law is not of that form.
+
+        All dust laws in gsf are A_lambda = Av * k(lambda), so the attenuation is exp(Av * c) with
+        c = ln(factor at Av=1). This is checked numerically once per grid; otherwise None is returned
+        and the law is evaluated directly. Cached per grid (a few grids are in use at a time).
+        '''
+        cache = self.__dict__.setdefault('_dust_cache', {})
+        key = (_grid_key(lam_r), self.dust_model)
+        hit = cache.get(key)
+        if hit is not None:
+            return hit
+        f1 = self._dust_factor_direct(lam_r, 1.0)
+        curve = None
+        if np.all(np.isfinite(f1)) and np.all(f1 > 0):
+            c = np.log(f1)
+            av_test = 2.3
+            f2 = self._dust_factor_direct(lam_r, av_test)
+            if np.allclose(np.exp(av_test * c), f2, rtol=1e-12, atol=0):
+                curve = c
+        if len(cache) > 8:
+            cache.clear()
+        cache[key] = curve
+        return curve
+
+    def _dust_factor(self, lam_r, Av):
+        '''Dust attenuation factor at rest-frame wavelengths `lam_r`, in the input order.'''
+        c = self._dust_curve(lam_r)
+        if c is None:
+            return self._dust_factor_direct(lam_r, Av)
+        return np.exp(float(Av) * c)
 
     def _filter_grid(self):
         '''Integration grids of the filters in `MB.filts`, as in `filconv` (independent of redshift).
@@ -113,26 +177,101 @@ class _ModelProjection():
         fg = {'filts': filts, 'lam': np.concatenate(lams), 'w': np.concatenate(ws),
               'fid': np.concatenate(fids), 'nfilt': len(filts),
               'lmin': np.array(lmins), 'lmax': np.array(lmaxs)}
+        # For the fast path of _band_fluxes (all grid points covered): segment starts and sums.
+        npts = np.array([len(l) for l in lams])
+        fg['npts'] = npts
+        fg['starts'] = np.concatenate([[0], np.cumsum(npts)[:-1]]).astype(np.intp)
+        fg['wsum'] = np.array([np.sum(w_) for w_ in ws])
+        fg['lam_min'] = float(np.min(fg['lam'])) if len(fg['lam']) else 0.
+        fg['lam_max'] = float(np.max(fg['lam'])) if len(fg['lam']) else 0.
         self._fg_cache = fg
         return fg
+
+    def _band_operator(self, lam_r, zmc):
+        '''Sparse matrix B (filters x len(lam_r)) with B @ fnu = `_band_fluxes(lam_r, fnu, zmc)`.
+
+        It holds the linear interpolation of the spectrum at each filter-grid point and the filter
+        weights, normalised per filter. Cached for the last redshift on each grid, so repeated calls
+        at a fixed redshift cost one sparse product.
+        '''
+        import scipy.sparse as sp
+        cache = self.__dict__.setdefault('_band_op_cache', {})
+        gkey = _grid_key(lam_r)
+        hit = cache.get(gkey)
+        zf = float(zmc)
+        if hit is not None and hit[0] == zf:
+            return hit[1]
+        fg = self._filter_grid()
+        n = len(lam_r)
+        lam_q = fg['lam'] / (1. + zf)
+        inside = (lam_q >= lam_r[0]) & (lam_q <= lam_r[-1])
+        fid = fg['fid']
+        nfilt = fg['nfilt']
+        w = np.where(inside, fg['w'], 0.)
+        den = np.bincount(fid, weights=w, minlength=nfilt)
+        npt = np.bincount(fid, weights=inside.astype(float), minlength=nfilt)
+        ok = (den > 0) & (npt >= 2)
+        wn = w / np.where(ok, den, 1.)[fid] * ok[fid]
+        # np.interp: index of the left neighbour and the fraction towards the right one.
+        j = np.clip(np.searchsorted(lam_r, lam_q, side='right') - 1, 0, max(n - 2, 0))
+        x0, x1 = lam_r[j], lam_r[np.minimum(j + 1, n - 1)]
+        with np.errstate(divide='ignore', invalid='ignore'):
+            t = np.where(x1 > x0, (lam_q - x0) / (x1 - x0), 0.)
+        t = np.clip(t, 0., 1.)
+        rows = np.concatenate([fid, fid])
+        cols = np.concatenate([j, np.minimum(j + 1, n - 1)])
+        vals = np.concatenate([wn * (1. - t), wn * t])
+        sel = vals != 0
+        B = sp.csr_matrix((vals[sel], (rows[sel], cols[sel])), shape=(nfilt, n))
+        B.sum_duplicates()
+        if len(cache) > 8:
+            cache.clear()
+        cache[gkey] = (zf, B)
+        return B
 
     def _band_fluxes(self, lam_r, fnu, zmc):
         '''Flux of `fnu` (rest-frame grid `lam_r`, sorted) in each filter of `MB.filts`, for a source at `zmc`.
 
         Same as `band_average` for each filter, vectorised: the spectrum is interpolated linearly at
         the rest-frame wavelength of each grid point, so the band fluxes are continuous in `zmc`.
+
+        At a redshift used in the previous call on the same grid (always, when the redshift is fixed),
+        a cached sparse operator is used (`_band_operator`). For a new redshift, the interpolation is
+        done directly, with the per-filter sums of the weights precomputed when every grid point is
+        covered by the spectrum.
         '''
+        zf = float(zmc)
+        hit = self.__dict__.get('_band_op_cache', {}).get(_grid_key(lam_r))
+        if hit is not None and hit[0] == zf:
+            return hit[1] @ fnu
         fg = self._filter_grid()
-        lam_q = fg['lam'] / (1. + zmc)
-        inside = (lam_q >= lam_r[0]) & (lam_q <= lam_r[-1])
-        w = np.where(inside, fg['w'], 0.)
-        f = np.interp(lam_q, lam_r, fnu)
+        lam_q = fg['lam'] / (1. + zf)
         nfilt = fg['nfilt']
-        num = np.bincount(fg['fid'], weights=w * f, minlength=nfilt)
-        den = np.bincount(fg['fid'], weights=w, minlength=nfilt)
-        npt = np.bincount(fg['fid'], weights=inside.astype(float), minlength=nfilt)
-        ok = (den > 0) & (npt >= 2)
-        return np.where(ok, num / np.where(ok, den, 1.), 0.)
+        f = np.interp(lam_q, lam_r, fnu)
+        if fg['lam_min'] / (1. + zf) >= lam_r[0] and fg['lam_max'] / (1. + zf) <= lam_r[-1]:
+            # Every grid point is covered: the weights and their sums do not depend on zmc.
+            num = np.add.reduceat(fg['w'] * f, fg['starts'])
+            den = fg['wsum']
+            ok = (den > 0) & (fg['npts'] >= 2)
+            out = np.where(ok, num / np.where(ok, den, 1.), 0.)
+        else:
+            inside = (lam_q >= lam_r[0]) & (lam_q <= lam_r[-1])
+            w = np.where(inside, fg['w'], 0.)
+            num = np.bincount(fg['fid'], weights=w * f, minlength=nfilt)
+            den = np.bincount(fg['fid'], weights=w, minlength=nfilt)
+            npt = np.bincount(fg['fid'], weights=inside.astype(float), minlength=nfilt)
+            ok = (den > 0) & (npt >= 2)
+            out = np.where(ok, num / np.where(ok, den, 1.), 0.)
+        # A redshift seen twice in a row on this grid (a fixed redshift) gets the cached operator from
+        # the next call on; a redshift that changes at every call (sampling zmc) never pays for it.
+        last = self.__dict__.setdefault('_band_last_z', {})
+        gkey = _grid_key(lam_r)
+        z_last, nrep = last.get(gkey, (None, 0))
+        nrep = nrep + 1 if z_last == zf else 1
+        if nrep >= self.BANDOP_MIN_REPEATS:
+            self._band_operator(lam_r, zf)
+        last[gkey] = (zf, nrep)
+        return out
 
     def _distance_factor(self, zmc):
         '''Flux scaling from the template redshift `MB.zgal` to `zmc`.
@@ -165,7 +304,7 @@ class _ModelProjection():
         return yy
 
     def _project(self, nr, xx, yy, zmc, Av, xhi=None, f_apply_igm=True, f_apply_dust=True,
-                 lib_all=False, full=None):
+                 lib_all=False, full=None, component=None):
         '''Model at redshift `zmc` for library rows (`nr`, `xx`, `yy`).
 
         Parameters
@@ -206,12 +345,16 @@ class _ModelProjection():
         # Broadband; integrate the attenuated full spectrum over each filter.
         con_bb = ~con_spec
         if np.any(con_bb):
-            if callable(full):
-                full = full()
-            xx_full, yy_full = full
-            lam_r = xx_full / (1. + zgal)
-            yf = self._attenuate(lam_r, yy_full, zmc, Av, xhi, f_apply_igm, f_apply_dust)
-            fbb = self._band_fluxes(lam_r, yf, zmc)
+            fbb = None
+            if component is not None:
+                fbb = self._bb_moments_flux(component, zmc, Av, xhi, f_apply_igm, f_apply_dust)
+            if fbb is None:
+                if callable(full):
+                    full = full()
+                xx_full, yy_full = full
+                lam_r = xx_full / (1. + zgal)
+                yf = self._attenuate(lam_r, yy_full, zmc, Av, xhi, f_apply_igm, f_apply_dust)
+                fbb = self._band_fluxes(lam_r, yf, zmc)
             jj = (nr[con_bb] - NRbb_lim).astype(int)
             ok = (jj >= 0) & (jj < len(fbb))
             tmp = np.zeros(len(jj), dtype=float)
@@ -219,6 +362,202 @@ class _ModelProjection():
             yy_out[con_bb] = tmp
 
         return nr, yy_out * self._distance_factor(zmc), xx
+
+    # Relative accuracy of the truncated series in _bb_moments, and the largest Av * (spread of the
+    # dust curve over a filter) for which a filter uses the series (beyond it, the terms of the series
+    # would cancel each other and lose precision; such filters are integrated directly).
+    _MOMENT_TOL = 1e-14
+    _MOMENT_XMAX = 3.0
+    # Spacing of the redshift nodes when zmc varies between calls (see _bb_moments_flux); None turns
+    # the interpolation off (direct integration at every redshift).
+    ZTAB_DZ = 1e-3
+    # A node is made once the sampler has asked for it this many times (a node costs about as much as
+    # ~25 direct evaluations); until then the model is integrated directly. Keeps a wide burn-in cheap.
+    ZTAB_MIN_VISITS = 16
+    # Calls in a row at the same redshift before the exact moments (_bb_moments) or the band operator
+    # (_band_operator) are made for it; a redshift held for only a few calls (e.g. by a minimizer that
+    # also moves zmc) is integrated directly.
+    ZFIX_MIN_REPEATS = 20
+    BANDOP_MIN_REPEATS = 8
+
+    def _bb_moments(self, name, zmc, xhi, f_apply_igm, av_max, block):
+        '''Broadband fluxes of templates `block` (c0, c1) of library `name` at redshift `zmc`, as a series in Av.
+
+        With the attenuated spectrum f = g(lambda) exp(Av c(lambda)) sum_t A_t T_t(lambda) (g: IGM,
+        c: dust curve per unit Av, see _dust_curve), the flux in filter k is
+
+            F_k = exp(Av cbar_k) sum_n Av^n / n! sum_t A_t M_n[k, t],
+            M_n[k, t] = sum_i B[k, i] g_i (c_i - cbar_k)^n T_t(lambda_i),
+
+        with B the band operator (_band_operator) and cbar_k the middle of c over filter k. The series
+        is exact; it is cut where the remainder is below _MOMENT_TOL for |Av| <= av_max. The matrices
+        are small (orders x filters x templates), so a call costs a few small products, independent of
+        the resolution of the templates. Filters over which the dust curve changes too much for the
+        series (av_max * half-range > _MOMENT_XMAX) are flagged as `hard` and integrated directly.
+        Returns None if the dust law is not exponential in Av.
+        '''
+        import scipy.sparse as sp
+        sub = self._bb_lib(name)
+        lam_r = self._bb_lam(name)
+        c = self._dust_curve(lam_r)
+        if c is None:
+            return None
+        B = self._band_operator(lam_r, zmc).tocsr()
+        g = self._igm_transmission(lam_r, zmc, xhi=xhi) if f_apply_igm else np.ones(len(lam_r))
+        nfilt = B.shape[0]
+        rows = np.repeat(np.arange(nfilt), np.diff(B.indptr))
+        cmin = np.full(nfilt, np.inf)
+        cmax = np.full(nfilt, -np.inf)
+        np.minimum.at(cmin, rows, c[B.indices])
+        np.maximum.at(cmax, rows, c[B.indices])
+        has = np.isfinite(cmin)
+        cbar = np.where(has, 0.5 * (cmin + cmax), 0.)
+        half = np.where(has, 0.5 * (cmax - cmin), 0.)
+        easy = av_max * half <= self._MOMENT_XMAX
+        x = float(av_max * np.max(half[easy])) if np.any(easy) else 0.
+        # Smallest order with x^(N+1)/(N+1)! e^x below the tolerance.
+        nmax, term = 0, 1.
+        while True:
+            term *= x / (nmax + 1)
+            if term * np.exp(x) <= self._MOMENT_TOL:
+                break
+            nmax += 1
+        c0, c1 = block
+        T = _lib_columns(self, sub)[c0:c1] # (templates, wavelengths)
+        keep = easy[rows]
+        r_, i_ = rows[keep], B.indices[keep]
+        delta = c[i_] - cbar[r_]
+        base = B.data[keep] * g[i_]
+        # All orders in one product: rows (order, filter).
+        nord = nmax + 1
+        pw = np.cumprod(np.vstack([np.ones(len(delta))] + [delta] * nmax), axis=0) if nmax else np.ones((1, len(delta)))
+        big = sp.csr_matrix(((base * pw).ravel(), (np.repeat(np.arange(nord) * nfilt, len(r_)) + np.tile(r_, nord), np.tile(i_, nord))),
+                            shape=(nord * nfilt, len(lam_r)))
+        M = np.asarray(big @ T.T).reshape(nord, nfilt, c1 - c0)
+        fact = np.cumprod(np.concatenate([[1.], np.arange(1, nmax + 1, dtype=float)]))
+        mom = {'M': M, 'cbar': cbar, 'fact': fact, 'av_max': av_max, 'hard': np.where(~easy)[0], 'c0': c0, 'hop': None}
+        if len(mom['hard']):
+            Bh = B[mom['hard']]
+            supp = np.unique(Bh.indices)
+            mom['hop'] = {'B': Bh[:, supp], 'g': g[supp], 'c': c[supp], 'T': np.ascontiguousarray(T[:, supp])}
+        return mom
+
+    def _bb_lam(self, name):
+        '''Rest-frame wavelengths of the broadband part of library `name` (see _bb_lib); cached.'''
+        sub = self._bb_lib(name)
+        cache = self.__dict__.setdefault('_bb_lam_cache', {})
+        hit = cache.get(name)
+        zgal = float(self.MB.zgal)
+        if hit is not None and hit[0] is sub and hit[1] == zgal:
+            return hit[2]
+        lam_r = sub[:,1] / (1. + zgal)
+        cache[name] = (sub, zgal, lam_r)
+        return lam_r
+
+    def _moment_eval(self, mom, cols, amps, Av):
+        '''Broadband fluxes at the redshift of one set of moments: the series for most filters, and
+        the exact sum over their own wavelengths for the hard filters.'''
+        M = mom['M']
+        cc = cols - mom['c0']
+        k0 = int(cc[0])
+        if len(cc) == 1 or (cc[-1] - k0 == len(cc) - 1 and np.all(np.diff(cc) == 1)):
+            cc = slice(k0, k0 + len(cols)) # a view instead of a copy
+        coef = Av ** np.arange(M.shape[0]) / mom['fact']
+        out = np.exp(Av * mom['cbar']) * (coef @ (M[:, :, cc] @ amps))
+        h = mom['hop']
+        if h is not None:
+            out[mom['hard']] = h['B'] @ ((amps @ h['T'][cc]) * h['g'] * np.exp(Av * h['c']))
+        return out
+
+    def _bb_moments_flux(self, component, zmc, Av, xhi, f_apply_igm, f_apply_dust):
+        '''Broadband fluxes of a model from cached moments (see _bb_moments), or None to integrate directly.
+
+        At a fixed redshift (the same zmc for ZFIX_MIN_REPEATS calls in a row), the moments at that redshift
+        are used: exact. When zmc changes between calls during MCMC sampling (`ztab_active`, set by the
+        fitting code around emcee/zeus), the fluxes are interpolated (cubic) between moments made at
+        redshift nodes ZTAB_DZ apart, each made once the sampler has asked for it ZTAB_MIN_VISITS times;
+        the relative difference from the direct integration is ~1e-5 or less. Otherwise (minimizers,
+        nested sampling), the model is integrated directly.
+        '''
+        name, cols, amps = component
+        if cols is None or len(cols) == 0:
+            return None
+        MB = self.MB
+        if not self.use_inoue and getattr(MB, 'fxhi', 0):
+            return None # Dijkstra IGM with a free neutral fraction: no caching in xhi.
+        zf = float(zmc)
+        Av = float(Av) if f_apply_dust else 0.
+        av_max = 2.27 * max(abs(float(getattr(MB, 'Avmin', 0.))), abs(float(getattr(MB, 'Avmax', 4.)))) + 0.5
+        if abs(Av) > av_max:
+            return None
+        cols = np.asarray(cols, dtype=np.intp)
+        ncol = _lib_columns(self, self._bb_lib(name)).shape[0]
+        # Template block: the metallicity block of these columns (all columns otherwise).
+        nblk = len(self.AA) if name == 'lib' else ncol
+        b0 = (int(cols.min()) // nblk) * nblk
+        block = (b0, b0 + nblk) if int(cols.max()) < b0 + nblk else (0, ncol)
+        xkey = None if self.use_inoue else xhi
+        cache = self.__dict__.setdefault('_moment_cache', {})
+        visits = self.__dict__.setdefault('_moment_visits', {})
+        # Moments belong to one library: drop them when the templates are remade (new arrays).
+        libs = self.__dict__.setdefault('_moment_libs', {})
+        sub = self._bb_lib(name)
+        if libs.get(name) is not sub:
+            for d_ in (cache, visits):
+                for k_ in [k_ for k_ in d_ if k_[0] == name]:
+                    del d_[k_]
+            libs[name] = sub
+        if len(cache) > 3000:
+            cache.clear()
+            visits.clear()
+
+        def get(zn):
+            key = (name, zn, xkey, bool(f_apply_igm), block)
+            mom = cache.get(key, False)
+            if mom is False:
+                mom = self._bb_moments(name, zn, xhi, f_apply_igm, av_max, block)
+                cache[key] = mom
+            return mom
+
+        # Fixed redshift: the same zmc as in the last call. Sampled redshift: zmc changed in each of the
+        # last calls; then interpolate between nodes. Otherwise (a new redshift once in a while), integrate
+        # directly, which is exact.
+        seen = self.__dict__.setdefault('_moment_seen', {})
+        last, nchange, nsame = seen.get(name, (None, 0, 0))
+        fixed = last == zf
+        nchange = 0 if fixed else nchange + 1
+        nsame = nsame + 1 if fixed else 0
+        seen[name] = (zf, nchange, nsame)
+        if fixed:
+            key = (name, zf, xkey, bool(f_apply_igm), block)
+            if key not in cache and nsame < self.ZFIX_MIN_REPEATS:
+                return None
+            mom = get(zf)
+            if mom is None:
+                return None
+            return self._moment_eval(mom, cols, amps, Av)
+        else:
+            dz = self.ZTAB_DZ
+            if not dz or not getattr(self, 'ztab_active', False) or getattr(MB, 'fzmc', 0) != 1 or nchange < 3:
+                return None
+            i = int(np.floor(zf / dz))
+            nodes = [round((i + j) * dz, 10) for j in (-1, 0, 1, 2)]
+            ready = True
+            for zn in nodes:
+                key = (name, zn, xkey, bool(f_apply_igm), block)
+                if key not in cache:
+                    nv = visits.get(key, 0) + 1
+                    visits[key] = nv
+                    if nv < self.ZTAB_MIN_VISITS:
+                        ready = False
+            if not ready:
+                return None
+            moms = [get(zn) for zn in nodes]
+            if any(m is None for m in moms):
+                return None
+            x = (zf - nodes[0]) / dz
+            L = ((x-1)*(x-2)*(x-3)/-6., x*(x-2)*(x-3)/2., x*(x-1)*(x-3)/-2., x*(x-1)*(x-2)/6.)
+            return sum(l * self._moment_eval(m, cols, amps, Av) for l, m in zip(L, moms))
 
     def _bb_lib(self, name):
         '''Rows of the full library `MB.<name>_all` that any filter can see within the redshift range.'''
@@ -444,6 +783,8 @@ class Func(_ModelProjection):
 
         MB = self.MB
         nZZ, nAA = len(self.ZZ), len(self.AA)
+        cols = np.empty(MB.npeak, dtype=np.intp)
+        amps = np.empty(MB.npeak, dtype=float)
         for aa in range(MB.npeak):
             kA, kZ = _KEYS_A[aa], _KEYS_Z[aa]
             if MB.ZEVOL==1 or aa == 0:
@@ -475,12 +816,18 @@ class Func(_ModelProjection):
                 mslist = MB.af['ML']['ML_'+str(NZ)][aa]
                 Mtot += 10**(par[kA] + np.log10(mslist))
 
-            if aa == 0:
-                nr = lib[:,0]
-                xx = lib[:,1] # This is OBSERVED wavelength range at z=zgal
-                yy = A00 * lib[:,coln]
-            else:
-                yy += A00 * lib[:,coln]
+            cols[aa] = coln - 2
+            amps[aa] = A00
+
+        self._last_amps = ('lib', cols, amps)
+        nr = lib[:,0]
+        xx = lib[:,1] # This is OBSERVED wavelength range at z=zgal
+        libT = _lib_columns(self, lib)
+        c0 = cols[0]
+        if np.all(cols == np.arange(c0, c0 + len(cols))):
+            yy = amps @ libT[c0:c0 + len(cols)]
+        else:
+            yy = amps @ libT[cols]
 
         if f_get_Mtot:
             return nr, xx, yy, Mtot
@@ -543,7 +890,8 @@ class Func(_ModelProjection):
         if aa == 0:
             nr = lib[:,0]
             xx = lib[:,1] # This is OBSERVED wavelength range at z=zgal
-            yy = A00 * lib[:,coln]
+            yy = A00 * _lib_columns(self, lib)[coln - 2]
+            self._last_amps = (None, np.array([coln - 2], dtype=np.intp), np.array([A00], dtype=float))
         # else:
         #     yy += A00 * lib[:,coln]
 
@@ -630,7 +978,8 @@ class Func(_ModelProjection):
         if aa == 0:
             nr = lib[:,0]
             xx = lib[:,1] # This is OBSERVED wavelength range at z=zgal
-            yy = A00 * lib[:,coln]
+            yy = A00 * _lib_columns(self, lib)[coln - 2]
+            self._last_amps = (None, np.array([coln - 2], dtype=np.intp), np.array([A00], dtype=float))
         # else:
         #     yy += A00 * lib[:,coln]
 
@@ -741,8 +1090,10 @@ class Func(_ModelProjection):
         else:
             nr, xx, yy = self.get_total_flux(par, f_Alog=f_Alog, lib_all=lib_all)
 
+        name = 'lib_neb' if f_neb else ('lib_agn' if f_agn else 'lib')
         if lib_all:
             full = None
+            component = None
         else:
             def full():
                 # Only the part of the full spectrum that the filters can see;
@@ -753,9 +1104,11 @@ class Func(_ModelProjection):
                 else:
                     out = self.get_total_flux(par, f_Alog=f_Alog, lib_all=True, lib=self._bb_lib('lib'))
                 return out[1], out[2]
+            # Columns and amplitudes of this model, for the broadband moments (see _bb_moments).
+            component = (name, self._last_amps[1], self._last_amps[2])
 
         nr, yy, xx = self._project(nr, xx, yy, zmc, Av, xhi=xhi, f_apply_igm=f_apply_igm,
-                                   f_apply_dust=f_apply_dust, lib_all=lib_all, full=full)
+                                   f_apply_dust=f_apply_dust, lib_all=lib_all, full=full, component=component)
         if not f_nrd:
             return yy, xx
         else:
