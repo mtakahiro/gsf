@@ -243,7 +243,6 @@ def plot_sed_summary(file_asdf, file_out=None, snlim=1.0, nsigma_limit=1.0, show
         # Data.
         ax.errorbar(wo[det], fo[det], yerr=eo[det], ls='', marker='o', ms=4.5, color=COL_DATA, mfc=COL_DATA,
                     mec='white', mew=0.5, elinewidth=1.0, capsize=0, zorder=5)
-        ylim_val = eo[lim] * nsigma_limit
         inlim = lim & (np.where(lim, eo * nsigma_limit, np.inf) < ytop)
         if inlim.any():
             yl = eo[inlim] * nsigma_limit
