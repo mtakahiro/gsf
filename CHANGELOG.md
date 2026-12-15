@@ -2,6 +2,40 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Command-line output
+- A run prints about twenty short lines: the gsf version, input file and target, one line per stage
+  (templates, initial fit, redshift, sampling, timing) and where the results went. Details that used to
+  fill the screen (banners, per-template parameters, lmfit reports, the full keyword dictionary,
+  per-filter line-flux warnings, emcee's autocorrelation notice in the preliminary redshift fit) now go to
+  the log file and to the console only with `verbose=True`.
+- INFO messages print without a prefix; warnings and errors print as `WARNING: ...` / `ERROR: ...`,
+  colored only on a terminal. The log file keeps timestamps, levels, module names and source lines.
+- All modules log through one `gsf` logger, so their messages share the console and log-file handlers.
+- Progress bars redraw in place and only on a terminal; in a redirected log they print one line when done.
+  emcee shows its progress bar only on a terminal. `tqdm` is now a dependency.
+- No "Welcome to gsf" message on import. Fatal errors are logged and exit with status 1.
+
+### Plots
+- New default figures, drawn by the new module `gsf.plot_summary` from `gsf_<ID>.asdf` (same file names as before):
+  - SED (`gsf_spec_<ID>.png`): flux density in µJy on log axes with AB magnitudes on the right and rest-frame
+    wavelength on top; the posterior model (median and 16–84%), the model without dust, the model in each band,
+    upper limits as arrows, grey filter curves, a residual panel in units of sigma, and the key parameters
+    with uncertainties in the header.
+  - SFH (`gsf_sfh_<ID>.png`): SFR per age bin and stellar mass against lookback time, with a redshift axis
+    and the time before the Big Bang greyed out; a metallicity panel when metallicity varies between bins.
+  - Corner (`gsf_corner_<ID>.png`): readable parameter names (e.g. log A at 0.3 Gyr), 1 and 2σ filled
+    contours, the median and 16–84% range above each histogram.
+  - Chain (`gsf_chain_<ID>.png`): walker traces with the median across walkers and the burn-in shaded.
+  - The figures can be redrawn without refitting, e.g. `plot_sed_summary('output/gsf_43114.asdf')`.
+    `run_gsf_all(..., plot_style='classic')` keeps the figures of gsf 2.1.
+- Figures look the same on Linux, macOS and Windows: text and math labels both use STIX, which ships with
+  matplotlib. Before, the font family was spelled `StixGeneral` and math used DejaVu Sans, so labels
+  mixed two typefaces and `Å` was drawn as `A` on systems without the font installed under that name.
+- SED and SFH figures are saved with a tight bounding box, so axis labels are no longer cut off.
+- No empty legend boxes when nothing in the panel is labelled.
+
 ## v2.1.1 - 2026-12-15
 
 A more accurate model for broadband photometry (IGM and dust averaged over each filter, accurate filter

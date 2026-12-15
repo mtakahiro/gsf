@@ -5,6 +5,7 @@ Original copyright:
    Copyright (c) 2023 Takahiro Morishita, IPAC
 """
 import numpy as np
+import logging
 import sys
 import matplotlib.pyplot as plt
 import matplotlib as mpl
@@ -109,7 +110,7 @@ class Mainbody(GsfBase):
         self.outdir = pathlib.Path('/tmp/logs/')
         self.outdir.mkdir(parents=True, exist_ok=True)
         self.logger = self.logger.getLogger(__name__, "gsf")
-        self.logger.info("init class")
+        self.logger.debug("init class")
         self.flat_fin = {}
 
         self.verbose = verbose
@@ -187,12 +188,10 @@ class Mainbody(GsfBase):
         con = flag_key == 0
         if len(keys[con])>0:
  
-            self.logger.warning('Some keywords in the config file are not recognized:')
-            print(keys[con])
+            self.logger.warning('Keywords not recognized (ignored): %s. See the documentation for valid keywords.'%(', '.join(keys[con])))
  
             if show_list:
-                self.logger.warning('Available input keywords are as follow:')
-                print(dict_config)
+                self.logger.debug('Available input keywords: %s'%dict_config)
             
 
     def get_configfile(self, name=None):
@@ -259,13 +258,13 @@ class Mainbody(GsfBase):
             self.config_path = self.inputs['CONFIG']
         except:
             self.config_path = get_config_dir()
-            self.logger.info('CONFIG is set to %s'%self.config_path)
+            self.logger.debug('CONFIG is set to %s'%self.config_path)
 
         # Magzp;
         try:
             self.m0set = float(inputs['MAGZP'])
         except:
-            self.logger.info('MAGZP is not found. Set to %.2f'%(m0set))
+            self.logger.debug('MAGZP is not found. Set to %.2f'%(m0set))
             self.m0set = m0set
         self.d = 10**((48.6+self.m0set)/2.5) # Conversion factor from [ergs/s/cm2/A] to Fnu.
 
@@ -279,7 +278,7 @@ class Mainbody(GsfBase):
             self.ID = '%s'%idman
         else:
             self.ID = '%s'%inputs['ID']
-        self.logger.info('Fitting target: %s'%self.ID)
+        self.logger.debug('Fitting target: %s'%self.ID)
 
         # Read catalog;
         try:
@@ -340,7 +339,7 @@ class Mainbody(GsfBase):
                     self.zmcmin = self.zgal - float(self.fd_cat['ez_l'][iix_cat])
                     self.zmcmax = self.zgal + float(self.fd_cat['ez_u'][iix_cat])
                 except:
-                    self.logger.warning('ZMCMIN and ZMCMAX cannot be found. z range is set to z=%.2f pm 1.0'%(self.zgal))
+                    self.logger.debug('ZMCMIN and ZMCMAX cannot be found. z range is set to z=%.2f pm 1.0'%(self.zgal))
                     self.zmcmin = self.zgal-1#None
                     self.zmcmax = self.zgal+1#None
 
@@ -390,7 +389,7 @@ class Mainbody(GsfBase):
                 self.f_Mdyn = False
 
         if self.verbose:
-            self.logger.info('f_Mdyn is set to %s\n'%self.f_Mdyn)
+            self.logger.debug('f_Mdyn is set to %s\n'%self.f_Mdyn)
         #self.f_Mdyn = True
         #self.logMdyn = 11.1
         #self.elogMdyn = 0.1
@@ -679,14 +678,10 @@ class Mainbody(GsfBase):
                 try:
                     self.age_fix = [float(x.strip()) for x in inputs['AGEFIX'].split(',')]
                     aamin = []
-                    print('\n')
-                    print('##########################')
-                    self.logger.info('AGEFIX is found.\nAge will be fixed to:')
                     for age_tmp in self.age_fix:
                         ageind = np.argmin(np.abs(age_tmp-np.asarray(self.age[:])))
                         aamin.append(ageind)
-                        print('%6s Gyr'%(self.age[ageind]))
-                    print('##########################')
+                    self.logger.info('AGEFIX: fitting only the age bins %s Gyr'%(', '.join('%g'%self.age[ii] for ii in aamin)))
                     self.aamin = aamin
                 except:
                     aamin = []
@@ -730,7 +725,7 @@ class Mainbody(GsfBase):
         if self.fneb_tied and self.fneb:
             self.fneb_tied_iix = np.argmin(self.age)
             # self.fneb_tied_iix = np.argmin(np.abs(self.age-10**(-3.000000)))
-            print('Aneb is tied to A%d'%self.fneb_tied_iix)
+            self.logger.info('Aneb is tied to A%d'%self.fneb_tied_iix)
 
         # SNlimit;
         try:
@@ -743,7 +738,7 @@ class Mainbody(GsfBase):
             self.fzmc = int(inputs['F_ZMC'])
         except:
             self.fzmc = 0
-            self.logger.warning('Cannot find F_ZMC. Set to %d.'%(self.fzmc))
+            self.logger.debug('Cannot find F_ZMC. Set to %d.'%(self.fzmc))
 
         # Metallicity
         if not self.f_general:
@@ -760,7 +755,7 @@ class Mainbody(GsfBase):
                 self.Zall = np.arange(self.Zmin, self.Zmax, self.delZ)
 
                 if self.verbose:
-                    self.logger.info('ZFIX is found.\nZ will be fixed to: %.2f'%(self.ZFIX))
+                    self.logger.info('Metallicity fixed to log Z/Zsun = %.2f (ZFIX)'%(self.ZFIX))
 
                 self.has_ZFIX = True
 
@@ -803,7 +798,7 @@ class Mainbody(GsfBase):
                     self.delZ = 0.0001
                     self.Zmin, self.Zmax = self.ZFIX, self.ZFIX + self.delZ
                     self.Zall = np.arange(self.Zmin, self.Zmax, self.delZ) # in logZsun
-                    self.logger.info('ZFIX is found.\nZ will be fixed to: %.2f'%(self.ZFIX))
+                    self.logger.info('Metallicity fixed to log Z/Zsun = %.2f (ZFIX)'%(self.ZFIX))
                     self.has_ZFIX = True
                 except:
                     self.logger.warning('ZFIX is not found.')
@@ -842,7 +837,7 @@ class Mainbody(GsfBase):
             Avfix = float(inputs['AVFIX'])
             self.AVFIX = Avfix
             self.nAV = 0
-            self.logger.info('AVFIX is found.\nAv will be fixed to:\n %.2f'%(Avfix))
+            self.logger.info('Av fixed to %.2f mag (AVFIX)'%(Avfix))
         else:
             try:
                 self.Avmin = float(inputs['AVMIN'])
@@ -864,18 +859,16 @@ class Mainbody(GsfBase):
             self.key_params_prior_sigma.append(Av_prior)
 
         # Z evolution;
-        if self.verbose:
-            print('\n#############################')
         if self.SFH_FORM == -99:
             if int(inputs['ZEVOL']) == 1:
                 self.ZEVOL = 1
                 self.ndim = int(self.npeak * 2 + self.nAV) # age, Z, and Av.
                 if self.verbose:
-                    self.logger.info('Metallicity evolution is on')
+                    self.logger.debug('Metallicity evolution is on')
             else:
                 self.ZEVOL = 0
                 if self.verbose:
-                    self.logger.info('Metallicity evolution is off')
+                    self.logger.debug('Metallicity evolution is off')
                 try:
                     ZFIX = float(inputs['ZFIX'])
                     self.nZ = 0
@@ -890,11 +883,11 @@ class Mainbody(GsfBase):
                 self.ZEVOL = 1
                 self.nZ = self.npeak
                 if self.verbose:
-                    self.logger.info('Metallicity evolution is on')
+                    self.logger.debug('Metallicity evolution is on')
             else:
                 self.ZEVOL = 0
                 if self.verbose:
-                    self.logger.info('Metallicity evolution is off')
+                    self.logger.debug('Metallicity evolution is off')
                 try:
                     ZFIX = float(inputs['ZFIX'])
                     self.nZ = 0
@@ -906,13 +899,10 @@ class Mainbody(GsfBase):
                     
             self.ndim = int(self.npeak*3 + self.nZ + self.nAV) # age, Z, and Av.
 
-        if self.verbose:
-            print('#############################\n')
-
         # Redshift
         self.ndim += self.fzmc
         if self.verbose:
-            self.logger.info('No. of params are : %d'%(self.ndim))
+            self.logger.debug('Number of parameters: %d'%(self.ndim))
 
         self.set_igm_model(inputs)
 
@@ -940,12 +930,12 @@ class Mainbody(GsfBase):
                 self.dust_model = 0
                 self.dust_model_name = 'Calz'
         except:
-            self.logger.warning('Index number for dust model (DUST_MODEL) cannot be found. Setting to Calzetti.')
+            self.logger.debug('Index number for dust model (DUST_MODEL) cannot be found. Setting to Calzetti.')
             self.dust_model = 0
             self.dust_model_name = 'Calz'
 
         if self.verbose:
-            self.logger.info('Dust model is set to %s\n'%self.dust_model_name)
+            self.logger.debug('Dust model is set to %s\n'%self.dust_model_name)
 
         # If FIR data;
         try:
@@ -1005,7 +995,7 @@ class Mainbody(GsfBase):
             self.nimf = int(inputs['NIMF'])
         except:
             self.nimf = 0
-            self.logger.warning('Cannot find NIMF. Set to %d.'%(self.nimf))
+            self.logger.debug('Cannot find NIMF. Set to %d.'%(self.nimf))
 
         # Error parameter
         try:
@@ -1027,7 +1017,7 @@ class Mainbody(GsfBase):
             else:
                 self.f_mcmc = True
         except:
-            self.logger.info('Missing MC_SAMP keyword. Setting f_mcmc True.')
+            self.logger.debug('Missing MC_SAMP keyword. Setting f_mcmc True.')
             self.f_mcmc = True
             pass
 
@@ -1054,7 +1044,7 @@ class Mainbody(GsfBase):
         else:
             self.f_chind = True
 
-        self.logger.info('Complete')
+        self.logger.debug('Complete')
 
         return True
 
@@ -1086,7 +1076,7 @@ class Mainbody(GsfBase):
         -----
         This modeule can be used for any SFHs.
         '''
-        print('Reading data with Cz0=%.2f, Cz1=%.2f, Cz2=%.2f, zgal=%.2f'%(Cz0, Cz1, Cz2, zgal))
+        self.logger.debug('Reading data with Cz0=%.2f, Cz1=%.2f, Cz2=%.2f, z=%.2f'%(Cz0, Cz1, Cz2, zgal))
 
         ##############
         # Spectrum
@@ -1122,7 +1112,7 @@ class Mainbody(GsfBase):
             NRbb, xbb, fybb, eybb, exbb = self.data['bb_obs']['NR'], self.data['bb_obs']['x'], self.data['bb_obs']['fy'], self.data['bb_obs']['ey'], self.data['bb_obs']['ex']
             self.has_photometry = True
         except: # if no BB;
-            print('No BB data.')
+            self.logger.info('No broadband data.')
             NRbb = np.asarray([])
             xbb = np.asarray([])
             fybb = np.asarray([])
@@ -1372,9 +1362,7 @@ class Mainbody(GsfBase):
             # Write prob distribution;
             get_chi2(self.z_prior, fy_cz, ey_cz, x_cz, fm_tmp, xm_tmp/(1+self.zgal), self.file_zprob)
 
-            print('############################')
-            print('Start MCMC for redshift fit')
-            print('############################')
+            self.logger.info('Preliminary redshift fit...')
             res_cz, fitc_cz = check_redshift(
                 fy_cz, ey_cz, x_cz, fm_tmp, xm_tmp/(1+self.zgal), 
                 self.zgal, self.z_prior, self.p_prior,
@@ -1400,21 +1388,19 @@ class Mainbody(GsfBase):
             ser = res_cz.flatchain['z']
             xmin, xmax = self.zgal-0.2, self.zgal+0.2
             lnspc = np.linspace(xmin, xmax, len(ser))
-            print('\n\n')
-            print('Recommended redshift, Cz0, Cz1, and Cz2, %.5f %.5f %.5f %.5f, with chi2/nu=%.3f'%(zrecom, Czrec0, Czrec1, Czrec2, fitc_cz[1]))
-            print('\n\n')
+            self.logger.debug('Recommended redshift, Cz0, Cz1, and Cz2: %.5f %.5f %.5f %.5f, chi2/nu=%.3f'%(zrecom, Czrec0, Czrec1, Czrec2, fitc_cz[1]))
             fit_label = 'Proposed model'
 
         else:
-            print('fzvis is set to False. z fit not happening.')
+            self.logger.debug('Preliminary redshift fit skipped.')
             try:
                 zmcmin = float(self.inputs['ZMCMIN'])
                 zmcmax = float(self.inputs['ZMCMAX'])
-                print('Redshift error is taken from input file.')
+                self.logger.debug('Redshift range is taken from the input file.')
             except:
                 zmcmin = self.zprev-ezmin
                 zmcmax = self.zprev+ezmin
-                print('Redshift error is assumed to %.1f.'%(ezmin))
+                self.logger.debug('Redshift error is assumed to be %.1f.'%(ezmin))
 
             z_cz = [zmcmin, self.zprev, zmcmax]
             zrecom = z_cz[1]
@@ -1514,16 +1500,9 @@ class Mainbody(GsfBase):
         C2sigma = np.abs(Czrec2-self.Cz2)/self.Cz2
         eC2sigma = ((scl_cz2[2]-scl_cz2[0])/2.)/self.Cz2
 
-        print('\n##############################################################')
-        print('Input redshift is %.3f per cent agreement.'%((1.-zsigma)*100))
-        print('Estimated error is %.3f per cent.'%(zzsigma*100))
-        print('Input Cz0 is %.3f per cent agreement.'%((1.-C0sigma)*100))
-        print('Estimated error is %.3f per cent.'%(eC0sigma*100))
-        print('Input Cz1 is %.3f per cent agreement.'%((1.-C1sigma)*100))
-        print('Estimated error is %.3f per cent.'%(eC1sigma*100))
-        print('Input Cz2 is %.3f per cent agreement.'%((1.-C2sigma)*100))
-        print('Estimated error is %.3f per cent.'%(eC2sigma*100))
-        print('##############################################################\n')
+        self.logger.info('  redshift: %.4f (input %.4f; error %.1f%%)'%(zrecom, self.zgal, zzsigma*100))
+        if self.f_spec:
+            self.logger.info('  spectral scaling Cz0, Cz1, Cz2: %.3f, %.3f, %.3f (errors %.0f%%, %.0f%%, %.0f%%)'%(Czrec0, Czrec1, Czrec2, eC0sigma*100, eC1sigma*100, eC2sigma*100))
 
         if fzvis==1:
             # Ask interactively;
@@ -1617,7 +1596,7 @@ class Mainbody(GsfBase):
             #     plt.savefig(file_out, dpi=300)
             #     plt.close()
         except:
-            print('z-distribution figure is not generated.')
+            self.logger.debug('z-distribution figure is not generated.')
             pass
 
         if os.path.exists(self.file_zprob):
@@ -1658,7 +1637,7 @@ class Mainbody(GsfBase):
             if self.zmcmax is None:
                 self.zmcmax = 15
             fit_params.add('zmc', value=self.zgal, min=self.zmcmin, max=self.zmcmax)
-            print('Redshift is set as a free parameter (z in [%.2f:%.2f])'%(self.zmcmin, self.zmcmax))
+            self.logger.info('Redshift is a free parameter, %.2f < z < %.2f'%(self.zmcmin, self.zmcmax))
             f_add = True
 
         # Dust;
@@ -1688,7 +1667,7 @@ class Mainbody(GsfBase):
                 # @@@ TBD
                 if False:
                     self.fneb_tied_iix = np.argmin(np.abs(self.age-0.01))
-                    print('Aneb is tied to A%d'%self.fneb_tied_iix)
+                    self.logger.info('Aneb is tied to A%d'%self.fneb_tied_iix)
                     fit_params.add('Aneb', value=self.Aini, min=self.Amin, max=self.Amax, expr='A%d if Aneb > A%d'%(self.fneb_tied_iix,self.fneb_tied_iix)) #self.Amax)#, expr='<A%d'%iix)
                 else:
                     fit_params.add(name="mni_factor", min=self.mnimin, max=self.mnimax, vary=True)#, value=-0.2
@@ -1766,7 +1745,7 @@ class Mainbody(GsfBase):
         '''
         Set parameters.
         '''
-        self.logger.info('Setting parameters')
+        self.logger.debug('Setting parameters')
         agemax = self.cosmo.age(self.zgal).value 
         fit_params = Parameters()
         f_Alog = True
@@ -1801,7 +1780,7 @@ class Mainbody(GsfBase):
                         self.ndim -= 1
                         self.age_vary.append(False)
                     elif self.age[aa]>agemax and not self.force_agefix:
-                        self.logger.warning('At this redshift, A%d is beyond the age of universe and not being used.'%(aa))
+                        self.logger.info('Age bin A%d is older than the Universe at this redshift and is not used.'%(aa))
                         fit_params.add('A'+str(aa), value=self.Amin, vary=False)
                         self.ndim -= 1
                         self.age_vary.append(False)
@@ -1874,7 +1853,7 @@ class Mainbody(GsfBase):
                 self.Avmin = 0.
                 self.Avmax = 4.
                 self.Avini = 0.5 #(Avmax-Avmin)/2. 
-                self.logger.info('Dust is set in [%.1f:%.1f]/mag. Initial value is set to %.1f'%(self.Avmin,self.Avmax,self.Avini))
+                self.logger.debug('Dust is set in [%.1f:%.1f]/mag. Initial value is set to %.1f'%(self.Avmin,self.Avmax,self.Avini))
                 fit_params.add('AV0', value=self.Avini, min=self.Avmin, max=self.Avmax)
 
         #
@@ -1925,7 +1904,7 @@ class Mainbody(GsfBase):
     def prepare_class(self, add_fir=None):
         '''
         '''
-        self.logger.info('Preparing library')
+        self.logger.debug('Preparing library')
         # Load Spectral library;
         self.lib = self.fnc.open_spec_fits(fall=0)
         self.lib_all = self.fnc.open_spec_fits(fall=1, orig=True)
@@ -1955,7 +1934,7 @@ class Mainbody(GsfBase):
         else:
             self.fzvis = False
         if self.f_nested:
-            self.logger.warning('Nested sample is on. Nelder is used to save time')
+            self.logger.debug('Nested sampling: Nelder-Mead is used for the initial fit.')
             self.fneld = 1 
         # Nested sampling settings (MC_SAMP NEST);
         self.nest_dlogz = float(self.inputs.get('DLOGZ', 0.1))
@@ -2097,12 +2076,10 @@ class Mainbody(GsfBase):
 
         # Check if zmc is a free param;
         if skip_fitz and self.fzmc==1:
-            self.logger.warning('ZMC is 1; skip_fitz is set to False.')
+            self.logger.debug('ZMC is 1; skip_fitz is set to False.')
             skip_fitz = False
 
-        print('########################')
-        print('### Fitting Function ###')
-        print('########################')
+        self.logger.info('Fitting %s (z=%.4f)'%(self.ID, self.zgal))
         start = timeit.default_timer()        
         if not os.path.exists(self.DIR_TMP):
             os.mkdir(self.DIR_TMP)
@@ -2133,12 +2110,8 @@ class Mainbody(GsfBase):
             if self.fitc_cz_prev == None:
                 self.fitc_cz_prev = rcsq
 
-            print('\n\n')
-            print('#####################################')
-            print('Zbest, chi are;',Zbest,chidef)
-            print('Params are;',fit_report(out))
-            print('#####################################')
-            print('\n\n')
+            self.logger.info('Initial fit (%s): chi2/nu = %.2f, log Z/Zsun = %.2f'%(out.method, rcsq, Zbest))
+            self.logger.debug(fit_report(out))
 
             _, fm_tmp, xm_tmp = self.fnc.get_template(out, f_val=True, f_nrd=True, f_neb=False)
         else:
@@ -2177,9 +2150,8 @@ class Mainbody(GsfBase):
                     fit_name = self.fneld
 
                 out = minimize(class_post.residual, self.fit_params, args=(self.dict['fy'], self.dict['ey'], self.dict['wht2'], self.f_dust), method=fit_name) 
-                # showing this is confusing.
-                print('\nMinimizer refinement, including Aneb, z etc.')
-                print('Params are;',fit_report(out))
+                self.logger.info('Refined initial fit with the additional parameters: chi2/nu = %.2f'%(out.redchi))
+                self.logger.debug(fit_report(out))
 
                 # Fix params to what we had before.
                 if self.fzmc:
@@ -2193,8 +2165,8 @@ class Mainbody(GsfBase):
                         out.params['Z0'].value = out_keep.params['Z0'].value
 
             ##############################
-            self.logger.info('Input redshift is adopted')
-            self.logger.info('Starting MCMC')
+            self.logger.debug('Input redshift is adopted')
+            self.logger.debug('Starting MCMC')
             # self.logger.info('Minimizer Defined')
             # self.logger.info('Starting sampling')
             start_mc = timeit.default_timer()
@@ -2203,7 +2175,7 @@ class Mainbody(GsfBase):
             # updated incrementally and can drift, e.g. after quick_fit or repeated calls).
             ndim_vary = int(np.sum([out.params[key].vary for key in out.params]))
             if ndim_vary != self.ndim:
-                self.logger.info('Number of free parameters updated from %d to %d.'%(self.ndim, ndim_vary))
+                self.logger.debug('Number of free parameters updated from %d to %d.'%(self.ndim, ndim_vary))
                 self.ndim = ndim_vary
 
             # MCMC;
@@ -2237,7 +2209,7 @@ class Mainbody(GsfBase):
                 pool, lnprob_fn, args_fn, kwargs_fn = self._get_pool(ncpu, class_post.lnprob_emcee, args_emcs, kwargs_emcs)
 
                 if self.f_zeus:
-                    self.logger.info('sampling with ZEUS')
+                    self.logger.info('Sampling with zeus: %d walkers, %d steps...'%(self.nwalk, self.nmc))
                     check_converge = False
 
                     # Burn phase;
@@ -2250,9 +2222,9 @@ class Mainbody(GsfBase):
                     # Run MCMC
                     nburn = int(self.nmc/10)
 
-                    self.logger.info('Running burn-in')
+                    self.logger.debug('Running burn-in')
                     sampler.run_mcmc(pos, nburn)
-                    self.logger.info('Done burn-in')
+                    self.logger.debug('Done burn-in')
 
                     # Get the burnin samples
                     burnin = sampler.get_chain()
@@ -2269,7 +2241,7 @@ class Mainbody(GsfBase):
                         )
 
                 else:
-                    self.logger.info('sampling with EMCEE')
+                    self.logger.info('Sampling with emcee: %d walkers, %d steps...'%(self.nwalk, self.nmc))
                     moves=[(emcee.moves.DEMove(), 0.8), (emcee.moves.DESnookerMove(), 0.2),]
                     sampler = emcee.EnsembleSampler(self.nwalk, self.ndim, lnprob_fn, \
                         args=args_fn,\
@@ -2287,7 +2259,7 @@ class Mainbody(GsfBase):
                     index = 0
                     old_tau = np.inf
                     autocorr = np.empty(self.nmc)
-                    for sample in sampler.sample(pos, iterations=self.nmc, progress=True):
+                    for sample in sampler.sample(pos, iterations=self.nmc, progress=sys.stderr.isatty()):
                         # Only check convergence every "nevery" steps
                         if sampler.iteration % nevery:
                             continue
@@ -2303,13 +2275,13 @@ class Mainbody(GsfBase):
                         converged = np.all(tau * 100 < sampler.iteration)
                         converged &= np.all(np.abs(old_tau - tau) / tau < nconverge)
                         if converged:
-                            self.logger.info('Converged at %d/%d\n'%(index*nevery,self.nmc))
+                            self.logger.info('Chain converged at step %d of %d'%(index*nevery,self.nmc))
                             nburn = int(index*nevery / 2) # Burn 50%
                             self.nmc = index*nevery
                             break
                         old_tau = tau
                 else:
-                    sampler.run_mcmc(pos, self.nmc, progress=True)
+                    sampler.run_mcmc(pos, self.nmc, progress=sys.stderr.isatty())
 
                 if pool is not None:
                     pool.close()
@@ -2318,7 +2290,15 @@ class Mainbody(GsfBase):
                 flat_samples = sampler.get_chain(discard=nburn, thin=10, flat=True)
 
                 # Plot for chain.
-                if f_plot_chain:
+                if f_plot_chain and getattr(self, 'plot_style', 'summary') != 'classic':
+                    from .plot_summary import plot_chain
+                    labels = [key for key in out.params.valuesdict() if out.params[key].vary]
+                    try:
+                        plot_chain(sampler.get_chain(), labels, '%s/gsf_chain_%s.png'%(self.DIR_OUT, self.ID),
+                                   nburn=nburn, ages=getattr(self, 'age', None))
+                    except Exception as e:
+                        self.logger.warning('Chain plot failed: %s'%e)
+                elif f_plot_chain:
                     _, axes = plt.subplots(self.ndim, figsize=(10, 7), sharex=True)
                     samples = sampler.get_chain()
                     labels = []
@@ -2458,9 +2438,7 @@ class Mainbody(GsfBase):
 
             stop_mc  = timeit.default_timer()
             tcalc_mc = stop_mc - start_mc
-            print('###############################')
-            print('### MCMC part took %.1f sec ###'%(tcalc_mc))
-            print('###############################')
+            self.logger.info('Sampling took %.1f s'%(tcalc_mc))
 
             #----------- Save pckl file
             #-------- store chain into a cpkl file
@@ -2487,16 +2465,20 @@ class Mainbody(GsfBase):
 
             stop_mc = timeit.default_timer()
             tcalc_mc = stop_mc - start_mc
-            if verbose:
-                print('#################################')
-                print('### Saving chain took %.1f sec'%(tcalc_mc))
-                print('#################################')
+            self.logger.debug('Saving the chain took %.1f s'%(tcalc_mc))
 
 
             ####################
             # MCMC corner plot.
             ####################
-            if cornerplot:
+            if cornerplot and getattr(self, 'plot_style', 'summary') != 'classic':
+                from .plot_summary import plot_corner
+                try:
+                    plot_corner(flatchain, var_names, self.DIR_OUT + 'gsf_corner_' + self.ID + '.png',
+                                truths=[params_value[par] for par in var_names], ages=getattr(self, 'age', None))
+                except Exception as e:
+                    self.logger.warning('Corner plot failed: %s'%e)
+            elif cornerplot:
                 levels = [0.68, 0.95, 0.997]
                 quantiles = [0.01, 0.99]
                 val_truth = []
@@ -2511,6 +2493,8 @@ class Mainbody(GsfBase):
                         corner_range.append((vmin - 0.5, vmax + 0.5))
                     else:
                         corner_range.append(1.0)
+                # corner warns through the root logger when a panel has too few points for contours.
+                logging.getLogger().setLevel(logging.ERROR)
                 fig1 = corner.corner(flatchain, labels=var_names, range=corner_range, \
                 label_kwargs={'fontsize':16}, quantiles=quantiles, show_titles=False, \
                 title_kwargs={"fontsize": 14}, \
@@ -2575,9 +2559,7 @@ class Mainbody(GsfBase):
             return True
 
         else:
-            print('\n\n')
-            
-            flag_gen = raw_input('Do you want to make templates with recommended redshift, Cz0, Cz1, Cz2, and chi2/nu , %.5f %.5f %.5f %.5f %.5f? ([y]/n) '%\
+            flag_gen = input('Do you want to make templates with recommended redshift, Cz0, Cz1, Cz2, and chi2/nu , %.5f %.5f %.5f %.5f %.5f? ([y]/n) '%\
                 (self.zrecom, self.Czrec0, self.Czrec1, self.Czrec2, self.fitc_cz_prev))
 
             self.get_zdist()
@@ -2608,9 +2590,7 @@ class Mainbody(GsfBase):
         -------
         out, chidef, Zbest, xm_tmp, fm_tmp (if f_get_templates is set True).
         '''
-        print('#########')
-        print('Quick fit')
-        print('#########\n')
+        self.logger.info('Quick fit')
 
         # Call likelihood/prior/posterior function;
         class_post = Post(self)

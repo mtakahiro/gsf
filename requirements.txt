@@ -16,4 +16,5 @@ pandas
 pyyaml
 scipy>=1.5.1
 specutils
+tqdm
 zeus-mcmc

@@ -1,4 +1,5 @@
 import numpy as np
+import logging
 # import sys
 # import scipy.integrate as integrate
 # from scipy.integrate import cumtrapz
@@ -217,7 +218,7 @@ class Post():
 
         if fy is None:
             if verbose:
-                print('Data is none')
+                logging.getLogger('gsf.posterior').debug('Data is none')
             resid = model
         else:
             resid = (model - fy) / np.sqrt(sig)
@@ -371,12 +372,12 @@ class Post():
             if self.scale == 1:
                 self.scale = np.abs(lnlike) * 0.001
                 if verbose:
-                    print('scale is set to',self.scale)
+                    logging.getLogger('gsf.posterior').debug('scale is set to %s'%self.scale)
             lnlike += self.scale
 
         if np.isinf(np.abs(lnlike)):
             if verbose:
-                print('Error in lnlike')
+                logging.getLogger('gsf.posterior').debug('Infinite lnlike')
             return lnpreject
 
         # If no prior, return log likeligood.

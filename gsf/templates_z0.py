@@ -1,4 +1,5 @@
 import numpy as np
+import logging
 import matplotlib.pyplot as plt
 # import copy
 import asdf,sys,os
@@ -10,7 +11,7 @@ from astropy.io import ascii,fits
 from astropy.convolution import Gaussian1DKernel, convolve
 
 import gsf
-from .function import get_ind,get_imf_str,get_lognorm,get_line_flux,convert_cloudy_to_flux_density,lamtonu,get_uvbeta
+from .function import get_ind,get_imf_str,get_lognorm,get_line_flux,convert_cloudy_to_flux_density,lamtonu,get_uvbeta,print_err
 from .utils_templates import get_nebular_template
 
 INDICES = ['G4300', 'Mgb', 'Fe5270', 'Fe5335', 'NaD', 'Hb', 'Fe4668', 'Fe5015', 'Fe5709', 'Fe5782', 'Mg1', 'Mg2', 'TiO1', 'TiO2']
@@ -527,15 +528,12 @@ def make_templates_z0_tau(MB, lammin=100, lammax=160000, Zforce=None):
     ms = np.zeros(Na, dtype='float')
     Ls = np.zeros(Na, dtype='float')
 
-    print('#######################################')
-    print('Making templates at z=0, IMF=%d'%(nimf))
-    print('#######################################')
+    MB.logger.info('Making templates at z=0 (IMF %d)...'%(nimf))
 
     tree_spec = {}
     tree_ML = {}
     tree_lick = {}
 
-    print('tau is the width of each age bin.')
     flagz = True
     for zz in range(len(Z)):
         if not Zforce == None and Z[zz] != Zforce:
@@ -544,7 +542,7 @@ def make_templates_z0_tau(MB, lammin=100, lammax=160000, Zforce=None):
 
             if 10**tau[ss]<0.01:
                 # then do SSP
-                print('!! tau is <0.01Gyr. SSP is applied. !!') # This corresponds to the min-tau of fsps.
+                MB.logger.debug('tau < 0.01 Gyr; SSP is used.') # This corresponds to the min-tau of fsps.
                 sp = fsps.StellarPopulation(compute_vega_mags=False, zcontinuous=1, imf_type=nimf, sfh=0, logzsol=Z[zz], dust_type=2, dust2=0.0) # Lsun/Hz
                 if fneb == 1:
                     esptmp = fsps.StellarPopulation(compute_vega_mags=False, zcontinuous=1, imf_type=nimf, sfh=0, logzsol=Z[zz], dust_type=2, dust2=0.0, add_neb_emission=1) # Lsun/Hz
@@ -562,9 +560,9 @@ def make_templates_z0_tau(MB, lammin=100, lammax=160000, Zforce=None):
                     sp = fsps.StellarPopulation(compute_vega_mags=False, zcontinuous=3, imf_type=nimf, sfh=3, dust_type=2, dust2=0.0, add_neb_emission=1)
                 if MB.fagn:
                     asptmp = fsps.StellarPopulation(compute_vega_mags=False, zcontinuous=3, imf_type=nimf, sfh=3, dust_type=2, dust2=0.0, fagn=1.0)
-                print('Log normal is used. !!')
+                MB.logger.debug('Log-normal SFH is used.')
 
-            print('Z:%d/%d, t:%d/%d, %s, %s'%(zz+1, len(Z), ss+1, len(tau), sp.libraries[0].decode("utf-8") , sp.libraries[1].decode("utf-8")))
+            MB.logger.info('  log Z/Zsun = %.2f (%d/%d), tau %d/%d'%(Z[zz], zz+1, len(Z), ss+1, len(tau)))
             ms = np.zeros(Na)
             Ls = np.zeros(Na)
             LICK = np.zeros((Na,len(INDICES)), dtype='float')
@@ -589,8 +587,7 @@ def make_templates_z0_tau(MB, lammin=100, lammax=160000, Zforce=None):
                 wave, flux = wave0[con], flux0[con]
                 ms[tt] = sp.stellar_mass
                 if np.isnan(ms[tt]):
-                    print('Error at age %.3f and tau %.3f'%(age[tt], tau[ss]))
-                    sys.exit()
+                    print_err('FSPS returned no stellar mass at age %.3f Gyr and tau %.3f.'%(age[tt], tau[ss]), exit=True)
 
                 Ls[tt] = 10**sp.log_lbol
                 LICK[tt,:] = get_ind(wave, flux)
@@ -744,9 +741,7 @@ def make_templates_z0_bpass_v2p3(MB, lammin=100, lammax=160000, Zforce=None, Zsu
     # Current age in Gyr;
     age_univ = MB.cosmo.age(0).value
 
-    print('#######################################')
-    print('Making templates at z=0, IMF=%d'%(nimf))
-    print('#######################################')
+    MB.logger.info('Making templates at z=0 (IMF %d)...'%(nimf))
 
     tree_spec = {}
     tree_ML = {}
@@ -1016,9 +1011,7 @@ def make_templates_z0_bpass(MB, lammin=100, lammax=160000, Zforce=None, Zsun=0.0
     # Current age in Gyr;
     age_univ = MB.cosmo.age(0).value
 
-    print('#######################################')
-    print('Making templates at z=0, IMF=%d'%(nimf))
-    print('#######################################')
+    MB.logger.info('Making templates at z=0 (IMF %d)...'%(nimf))
 
     tree_spec = {}
     tree_ML = {}
@@ -1512,9 +1505,7 @@ def make_templates_z0_general(MB, lammin=100, lammax=160000, Zforce=None, Zsun=0
     # Current age in Gyr;
     # age_univ = MB.cosmo.age(0).value
 
-    print('#######################################')
-    print('Making templates at z=0, IMF=%d'%(nimf))
-    print('#######################################')
+    MB.logger.info('Making templates at z=0 (IMF %d)...'%(nimf))
 
     tree_spec = {}
     tree_ML = {}
@@ -1877,10 +1868,10 @@ def smooth_spectrum(wave, flux, wmin=0, wmax=1750, sigma=30, verbose=False):
     delwave = np.nanmedian(np.diff(wave[con]))
     stddev = sigma / delwave
     if verbose:
-        print('stddev is set to',stddev)
+        logging.getLogger('gsf.templates').debug('stddev is set to %s'%stddev)
         
     if stddev < 0.1:
-        print('stddev is too small (%.2f). No processing.'%stddev)
+        logging.getLogger('gsf.templates').debug('stddev is too small (%.2f); no smoothing.'%stddev)
         return wave, flux
         
     # Create kernel

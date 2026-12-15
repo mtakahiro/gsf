@@ -6,7 +6,8 @@ def get_nebular_template(wave, flux, sp, esptmp, age, lammin, lammax):
 
     if age>0.01:
         tage_neb = 0.01
-        print('Nebular component is calculabed with %.2f Gyr'%tage_neb)
+        import logging
+        logging.getLogger('gsf.templates').debug('Nebular component is calculated at %.2f Gyr'%tage_neb)
     else:
         tage_neb = age
 

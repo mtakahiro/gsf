@@ -81,7 +81,6 @@ def residual_z(pars, xm_tmp, fm_tmp, xobs, fobs, eobs, NR, data_len, NRbb_lim=10
         wht2 = wht
         
     if fobs is None:
-        print('Data is none')
         return fm_s
     else:
         return (fm_s - fcon) * np.sqrt(wht2) # i.e. residual/sigma
@@ -125,9 +124,8 @@ def check_redshift(fobs, eobs, xobs, fm_tmp, xm_tmp, zbest, zprior, prior, NR, d
 
     '''
     if zliml == None or zlimu == None:
-        print('z range is not set for the z-fit function. Exiting.')
-        print('Specify `ZMCMIN` and `ZMCMIN` in your input file.')
-        sys.exit()
+        from .function import print_err
+        print_err('The redshift range is not set for the redshift fit; specify `ZMCMIN` and `ZMCMAX` in the input file.', exit=True)
 
     fit_par_cz = Parameters()
     fit_par_cz.add('z', value=zbest, min=zliml, max=zlimu, vary=f_vary)
@@ -149,7 +147,13 @@ def check_redshift(fobs, eobs, xobs, fm_tmp, xm_tmp, zbest, zprior, prior, NR, d
     fitc_cz = [out_cz.chisqr, out_cz.redchi] # Chi2, Reduced-chi2
 
     mini_cz = Minimizer(lnprob_cz, out_cz.params, (zprior, prior, zliml, zlimu, args_res, kwargs_res))
-    res_cz = mini_cz.emcee(burn=int(nmc_cz/2), steps=nmc_cz, thin=nthin, nwalkers=nwalk_cz, params=out_cz.params, is_weighted=True)
+    # lmfit prints emcee's autocorrelation-time warning for these short chains; keep it out of the console.
+    import io, contextlib, logging
+    _buf = io.StringIO()
+    with contextlib.redirect_stdout(_buf):
+        res_cz = mini_cz.emcee(burn=int(nmc_cz/2), steps=nmc_cz, thin=nthin, nwalkers=nwalk_cz, params=out_cz.params, is_weighted=True)
+    if _buf.getvalue().strip():
+        logging.getLogger('gsf.zfit').debug(_buf.getvalue().strip())
 
     return res_cz, fitc_cz
 

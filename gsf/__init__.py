@@ -29,7 +29,9 @@ __credits__ = "Tohoku University"
 
 package = 'gsf'
 
-print('Welcome to %s version %s'%(package,__version__))
 
 import matplotlib as mat
-mat.rcParams['font.family'] = 'StixGeneral'
+# STIX ships with matplotlib, so figures look the same on every system. Use it for
+# math text too; otherwise $...$ labels fall back to DejaVu Sans and mix two typefaces.
+mat.rcParams['font.family'] = 'STIXGeneral'
+mat.rcParams['mathtext.fontset'] = 'stix'
