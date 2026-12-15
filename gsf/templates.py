@@ -1,5 +1,8 @@
 import matplotlib.pyplot as plt
 import numpy as np
+import logging
+_logger = logging.getLogger('gsf.templates')
+_SHOWN_TEMPLATE_SUMMARIES = set()
 # import scipy
 import sys
 import os
@@ -111,7 +114,7 @@ def attach_data(MB, ltmpbb, ltmpbb_d, data_meta,
             dict_bb_obs_removed = {'NR':NR_ex, 'x':x_ex, 'fy':fy_ex, 'ey':ey_ex, 'ex':ex_ex}
             MB.data['bb_obs_removed'] = dict_bb_obs_removed
         except:
-            print('%s cannot open.'%file_tmp2)
+            _logger.debug('%s cannot be opened.'%file_tmp2)
             pass
 
     # Dust; Not sure where this is being used...
@@ -133,7 +136,7 @@ def attach_data(MB, ltmpbb, ltmpbb_d, data_meta,
         dict_bb_fir_obs = {'NR':nr_bb_d, 'x':x_bb_d, 'fy':fy_bb_d, 'ey':ey_bb_d}
         MB.data['bb_fir_obs'] = dict_bb_fir_obs
 
-    MB.logger.info('Done making templates at z=%.4f'%MB.zgal)
+    MB.logger.debug('Done making templates at z=%.4f'%MB.zgal)
     os.system('rm %s %s'%(file_tmp, file_tmp2))
 
     return MB
@@ -162,7 +165,7 @@ def load_data(MB, ncolbb=10000):
     try:
         SFILT = MB.filts
         FWFILT = fil_fwhm(SFILT, DIR_FILT)
-        MB.logger.info('Filters in the input catalog are: ' + ','.join(MB.filts))
+        MB.logger.debug('Filters in the input catalog are: ' + ','.join(MB.filts))
     except:
         msg = 'Filter is not detected!!\nMake sure your filter directory is correct.'
         print_err(msg, exit=True)
@@ -182,16 +185,16 @@ def load_data(MB, ncolbb=10000):
         DT0 = float(inputs['TDUSTMIN'])
         DT1 = float(inputs['TDUSTMAX'])
         dDT = float(inputs['DELTDUST'])
-        MB.logger.info('FIR is implemented.')
+        MB.logger.info('Far-IR fit is on.')
     else:
         DFILT = None
         DFWFILT = None
         DT0 = None
         DT1 = None
         dDT = None
-        MB.logger.info('No FIR is implemented.')
+        MB.logger.debug('No FIR is implemented.')
 
-    MB.logger.info('Making templates at z=%.4f'%(MB.zgal))
+    MB.logger.info('Making templates at z=%.4f...'%(MB.zgal))
     ####################################################
     # Get extracted spectra.
     ####################################################
@@ -205,7 +208,7 @@ def load_data(MB, ncolbb=10000):
         spec_files = [x.strip() for x in inputs['SPEC_FILE'].split(',')]
     except:
         spec_files = []
-        MB.logger.info('No spec file is provided.')
+        MB.logger.debug('No spec file is provided.')
         pass
     ninp0 = np.zeros(len(spec_files), dtype='int')
 
@@ -268,7 +271,7 @@ def load_data(MB, ncolbb=10000):
                     magzp = float(inputs['MAGZP'])
                     C_spec = 10**((magzp-magzp_spec)/(2.5))
                 except:
-                    MB.logger.info('`MAGZP_SPEC` not found. Assuming same as `MAGZP`')
+                    MB.logger.debug('`MAGZP_SPEC` not found. Assuming same as `MAGZP`')
                     C_spec = 1
                 fobs0 = fd0['flux'][spec_mask] * C_spec
                 eobs0 = fd0['full_err'][spec_mask] * C_spec
@@ -294,14 +297,14 @@ def load_data(MB, ncolbb=10000):
             MB.f_spec = True
 
         except Exception:
-            print('No spec data is registered.')
+            _logger.debug('No spectral data are registered.')
             pass
 
     # Broadband rows are indexed from ncolbb on; it must exceed every spectral pixel index
     # and match MB.NRbb_lim, which the fitting uses to tell broadband from spectra.
     ncolbb_new = int(max(ncolbb, getattr(MB, 'NRbb_lim', ncolbb), np.sum(data_meta['data_len'])))
     if ncolbb_new != ncolbb:
-        MB.logger.info('ncolbb is updated to %d'%ncolbb_new)
+        MB.logger.debug('ncolbb is updated to %d'%ncolbb_new)
     MB.NRbb_lim = ncolbb_new
     data_meta['data_len'] = np.asarray(data_meta['data_len'])
 
@@ -349,12 +352,12 @@ def load_data(MB, ncolbb=10000):
         try:
             unit = inputs['UNIT_SPEC']
         except:
-            MB.logger.info('No param for UNIT_SPEC is found.')
-            MB.logger.info('BB flux unit is assumed to F%s.'%unit)
+            MB.logger.debug('No param for UNIT_SPEC is found.')
+            MB.logger.debug('BB flux unit is assumed to F%s.'%unit)
             pass
 
         if unit == 'lambda':
-            MB.logger.info('Changed BB from Flam to Fnu')
+            MB.logger.debug('Changed BB from Flam to Fnu')
             snbb0 = fbb0/ebb0
             fbb = flamtonu(lmbb0, fbb0, m0set=MB.m0set)
             ebb = fbb/snbb0
@@ -829,7 +832,6 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
         ####################################
         # Start generating templates
         ####################################
-        print('Tau model comes here;')
         tau = MB.tau
         age = MB.ageparam
         Na = len(age)
@@ -1012,7 +1014,7 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
         dellam_d = 1e1
         lambda_d = np.arange(5e2, 1e7, dellam_d)
         
-        MB.logger.info('Reading dust table...')
+        MB.logger.debug('Reading dust table...')
         for tt in range(len(Temp)):
             if tt == 0:
                 # For full;
@@ -1032,7 +1034,7 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
             else:
                 if tt == 0:
                     from astropy.modeling import models
-                    MB.logger.info('Dust emission based on Modified Blackbody')
+                    MB.logger.debug('Dust emission based on Modified Blackbody')
                     '''
                     # from Eq.3 of Bianchi 13
                     kabs0 = 4.0 # in cm2/g
@@ -1093,7 +1095,7 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
         tree_spec_dust.update({'Mdust': Mdust_temp})
         tree.update({'spec_dust' : tree_spec_dust})
         tree.update({'spec_dust_full' : tree_spec_dust_full})
-        MB.logger.info('dust updated.')
+        MB.logger.debug('dust updated.')
     else:
         ltmpbb_d = None
 
@@ -1170,7 +1172,7 @@ def get_spectrum_draine(lambda_d, DL, zbest, numin, numax, ndmodel,
         data_start = 36
 
     file_dust = DIR_DUST + 'U%s/U%s_%s_%s.txt'%(umin, umin, umax, dmodel)
-    print(file_dust)
+    _logger.debug(file_dust)
     fd = ascii.read(file_dust, data_start=data_start)
 
     wave = fd['col1'] # in mu m.
@@ -1269,17 +1271,19 @@ def plot_all_templates(MB, af, show_parameters=True):
 
 def show_template_parameters(af):
     ''''''
-    print('\nParameters defined in the z0 templates are:')
-    print('isochrone:',af['isochrone'])
-    print('library  :',af['library'])
-    print('nimf     :',af['nimf'])
-    print('age/Gyr  :',af['age'][:])
-    print('logZ/Zsun:',af['Z'][:])
+    msg = 'z=0 templates: %s isochrones, %s library, IMF %s, ages %s Gyr, log Z/Zsun %s'%(
+        af['isochrone'], af['library'], af['nimf'],
+        ', '.join('%g'%a for a in af['age'][:]), ', '.join('%g'%z for z in af['Z'][:]))
     try:
-        print('logU     :',np.arange(af['logUMIN'], af['logUMAX']+0.01, af['DELlogU']))
+        msg += ', logU %s'%(', '.join('%g'%u for u in np.arange(af['logUMIN'], af['logUMAX']+0.01, af['DELlogU'])))
     except:
         pass
-    print('\n')
+    # Shown once per session (templates may be remade at a new redshift before plotting).
+    if msg in _SHOWN_TEMPLATE_SUMMARIES:
+        _logger.debug(msg)
+    else:
+        _SHOWN_TEMPLATE_SUMMARIES.add(msg)
+        _logger.info(msg)
     return 
 
 
@@ -1305,7 +1309,7 @@ def check_library(MB, af, nround=3, show_parameters=False):
         Zall = MB.Zall
     
     flag = True
-    MB.logger.info('Checking the template library...')
+    MB.logger.debug('Checking the template library...')
 
     # No. of age;
     if MB.SFH_FORM==-99:
@@ -1467,11 +1471,10 @@ def get_LSF(inputs, DIR_EXTR, ID, lm, wave_repr=4000, c=3e18,
     ############################
     try:
         sig_temp = float(inputs['SIG_TEMP'])
-        print('Template is set to %.1f km/s.'%(sig_temp))
+        _logger.debug('Template resolution is set to %.1f km/s.'%(sig_temp))
     except:
         sig_temp = sig_temp_def
-        print('Template resolution is unknown.')
-        print('Set to %.1f km/s.'%(sig_temp))
+        _logger.debug('Template resolution is not given (SIG_TEMP); assuming %.1f km/s.'%(sig_temp))
 
     # @@@ Below assumes a constant R over wavelength range;
     iixlam = np.argmin(np.abs(lm-wave_repr)) # Around 4000 AA
@@ -1485,13 +1488,12 @@ def get_LSF(inputs, DIR_EXTR, ID, lm, wave_repr=4000, c=3e18,
 
     # If grism;
     if f_morp:
-        print('\nStarting templates convolution (intrinsic morphology).')
+        _logger.info('Convolving the templates with the source morphology.')
         if gamma>sig_temp_pix:# and False:
             sig_conv = np.sqrt(gamma**2-sig_temp_pix**2)
         else:
             sig_conv = 0
-            print('Template resolution is broader than Morphology.')
-            print('No convolution is applied to templates.')
+            _logger.info('The template resolution is already broader than the morphology; no convolution applied.')
 
         xMof = np.arange(-5, 5.1, .1) # dimension must be even.
         if sig_conv <= 0:
@@ -1499,25 +1501,24 @@ def get_LSF(inputs, DIR_EXTR, ID, lm, wave_repr=4000, c=3e18,
             LSF = []
         elif inputs['MORP'] == 'moffat' and Amp>0 and alp>0:
             LSF = moffat(xMof, Amp, 0, np.sqrt(gamma**2-sig_temp_pix**2), alp)
-            print('Template convolution with Moffat.')
+            _logger.debug('Template convolution with a Moffat profile.')
         elif inputs['MORP'] == 'gauss':
             sigma = gamma
             LSF = gauss(xMof, Amp, np.sqrt(sigma**2-sig_temp_pix**2))
-            print('Template convolution with Gaussian.')
-            print('params is sigma;',sigma)
+            _logger.debug('Template convolution with a Gaussian, sigma = %s'%sigma)
         else:
             msg = 'Something is wrong with the convolution file. Exiting.'
             print_err(msg, exit=True)
             LSF = []
 
     else: # For slit spectroscopy. To be updated...
-        print('Templates convolution (intrinsic velocity).')
+        _logger.debug('Template convolution (intrinsic velocity).')
         try:
             vdisp = float(inputs['VDISP'])
             dellam = lm[1] - lm[0] # AA/pix
             R_disp = c/(np.sqrt(vdisp**2-sig_inst**2)*1e3*1e10)
             vdisp_pix = np.median(lm) / R_disp / dellam # delta v in pixel;
-            print('Templates are convolved at %.2f km/s.'%(vdisp))
+            _logger.info('Convolving the templates to %.0f km/s.'%(vdisp))
             if vdisp_pix-sig_temp_pix>0:
                 sig_conv = np.sqrt(vdisp_pix**2-sig_temp_pix**2)
             else:

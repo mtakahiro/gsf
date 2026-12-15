@@ -11,6 +11,7 @@ import os
 import scipy.interpolate as interpolate
 from scipy.interpolate import interp1d
 import logging
+_logger = logging.getLogger('gsf.function')
 from colorama import Fore, Back, Style
 from datetime import datetime
 
@@ -105,9 +106,9 @@ def get_line_flux(wl_obs, fl_obs, z_obs, ndata=10, delta_lam=15,
         con_cont = ((wl_obs>wl_cont_b_b) & (wl_obs<wl_cont_b_r)) | ((wl_obs>wl_cont_r_b) & (wl_obs<wl_cont_r_r))
         if verbose:
             if len(wl_obs[con_line])<ndata:
-                print('Warning: emission line flux %s is extracted using a small number of pixels (N=%d)'%(key, len(wl_obs[con_line])))
+                _logger.debug('Emission line flux of %s is measured from a small number of pixels (N=%d)'%(key, len(wl_obs[con_line])))
             if len(wl_obs[con_cont])<ndata:
-                print('Warning: continuum flux for %s is extracted using a small number of pixels (N=%d)'%(key, len(wl_obs[con_cont])))
+                _logger.debug('Continuum flux of %s is measured from a small number of pixels (N=%d)'%(key, len(wl_obs[con_cont])))
         
         delta_lam_model = np.abs(np.nanmedian(np.diff(wl_obs[con_line])))
         _fluxdens = np.nanmean(fl_obs[con_line])
@@ -308,7 +309,7 @@ def get_property_table(file_out=None, dir_gsf_output='./gsf_output/', is_latex=F
             # print(idmas, snuv, fd_pz['chi2_peak_high'][ii]-fd_pz['chi2_peak_low'][ii]<-4, fd_pz['z50'][ii], fd_pz['phigh'][ii])
             None
 
-    print('N source found:',ntot)
+    _logger.info('%d sources found'%ntot)
     # print('writing in','%s/gsf_%s.tex'%(dir_out,key_drop))
 
     # fw.close()
@@ -416,7 +417,7 @@ def get_ews_model(fd_gsf, wl_b, wl_r, wl_cont_b_b, wl_cont_b_r, wl_cont_r_b, wl_
     elif unit == 'nJy':
         m0set = 8.9 + 2.5*np.log10(10**9) #31.4
     else:
-        print('Warning: unknown unit for flux density, using uJy')
+        _logger.warning('Unknown unit for flux density; using uJy.')
         m0set = 8.9 + 2.5*np.log10(10**6)
         
     for ii in range(len(percs)):
@@ -483,7 +484,7 @@ def get_ews(fd_gsf, z, wl_cont_b_b, wl_cont_b_r, wl_cont_r_b, wl_cont_r_r,
 
     con_obs = (fluxerr_obs > 0) & (wave_obs>wl_cont_b_r *(1+z)) & (wave_obs<wl_cont_r_b *(1+z))
     if len(wave_obs[con_obs]) == 0:
-        print('No obs data found within the range')
+        _logger.debug('No observed data found within the range')
         return np.zeros(1,float), np.zeros((1,3),float), '0', np.zeros(1,float), '0'
     cont_obs = (fluxerr_obs > 0) & (flux_obs/fluxerr_obs > snlim) & (((wave_obs>wl_cont_b_b *(1+z)) & (wave_obs<wl_cont_b_r *(1+z))) | ((wave_obs>wl_cont_r_b *(1+z)) & (wave_obs<wl_cont_r_r *(1+z))))
     
@@ -555,36 +556,30 @@ def get_imf_str(nimf, bpass=False):
     elif nimf == 5:
         imf = 'tabulated piece-wise power law IMF'
     else:
-        print(nimf,'is not found in fsps library.')
+        _logger.warning('IMF %s is not found in the fsps library.'%nimf)
         imf = ''
     return imf
 
 
 def print_err(msg, exit=False, details=None):
     '''
+    Report an error through the gsf logger; exit the program if `exit` is True.
+
+    Parameters
+    ----------
+    msg : str
+        Error message.
+    exit : bool
+        If True, exits with status 1 after logging the message.
+    details : tuple, optional
+        ``sys.exc_info()`` of an exception, logged with its traceback.
     '''
-    now = datetime.now()
-    print(Fore.RED)
-    print('$$$ =================== $$$')
-    print('$$$  gsf error message  $$$')
-    print('%s'%now)
-    if not details == None:
-        # @@@ This does not work??
-        exc_type, exc_obj, exc_tb = details
-        fname = os.path.split(exc_tb.tb_frame.f_code.co_filename)[1]
-        print(exc_type, fname, exc_tb.tb_lineno)
-
-    print('$$$ =================== $$$')
-    print(Fore.RED)
-    print(msg)
-    print(Fore.RED)
-    print(Style.RESET_ALL)
-
+    if details is not None:
+        _logger.error(msg, exc_info=details)
+    else:
+        _logger.error(msg)
     if exit:
-        print(Fore.CYAN)
-        print('Exiting.')
-        print(Style.RESET_ALL)
-        sys.exit()
+        sys.exit(1)
 
 
 def str2bool(v):
@@ -651,7 +646,7 @@ def get_uvbeta(lm, flam, zbes, lam_blue=1650, lam_red=2300,
         if np.isnan(beta):
             beta = -99
     except:
-        print('get_uvbeta failed')
+        _logger.debug('get_uvbeta failed')
         beta = -99
 
     if return_results:
@@ -735,9 +730,14 @@ def get_ind(wave,flux):
     return W
 
 
+_PROGRESS_STATE = {}
+
 def printProgressBar (iteration, total, prefix='', suffix='', decimals=1, length=100, fill='█', printEnd="\r", emojis=['']):
     '''
     Call in a loop to create terminal progress bar.
+
+    The bar is redrawn in place only when the shown percentage changes. When the output is not
+    a terminal (e.g. redirected to a file), nothing is printed until the loop completes.
 
     Parameters
     ----------
@@ -758,24 +758,33 @@ def printProgressBar (iteration, total, prefix='', suffix='', decimals=1, length
     printEnd : str 
         end character
     '''
-    percent = ("{0:." + str(decimals) + "f}").format(100 * (iteration / float(total)))
-    if fill == None:
-        if float(percent) < 33:
-            fill = emojis[0]
-        elif float(percent) < 66:
-            fill = emojis[1]
-        elif float(percent) < 99:
-            fill = emojis[2]
-        else:
-            fill = emojis[3]
+    if total <= 0:
+        return
+    key = (prefix, total)
+    percent = 100 * (iteration / float(total))
+    shown = round(percent, decimals)
+    done = iteration >= total
 
+    if not sys.stdout.isatty():
+        if done:
+            print(f'{prefix} done ({total}/{total})'.strip())
+            _PROGRESS_STATE.pop(key, None)
+        return
+
+    if _PROGRESS_STATE.get(key) == shown and not done:
+        return
+    _PROGRESS_STATE[key] = shown
+
+    if fill is None:
+        fill = '█'
+    length = min(length, 40)
     filledLength = int(length * iteration // total)
     bar = fill * filledLength + '-' * (length - filledLength)
-    string = '(%d/%d)'%(iteration,total)
-    print(f'\r{prefix} |{bar}| {percent}% {suffix} {string}', end = printEnd)
+    print(f'\r{prefix} |{bar}| {shown:.{decimals}f}% {suffix} ({iteration}/{total})'.replace('  ', ' '), end=printEnd, flush=True)
     # Print New Line on Complete
-    if iteration == total: 
+    if done:
         print()
+        _PROGRESS_STATE.pop(key, None)
 
 
 def get_input():
@@ -865,7 +874,7 @@ def get_leastsq(MB, ZZtmp, fneld, age, fit_params, residual, fy, ey, wht, ID0,
     from lmfit import Model, Parameters, minimize, fit_report, Minimizer
 
     if len(fy)<2:
-        print('Not enough data for quick fit. Exiting.')
+        _logger.warning('Not enough data for the quick fit.')
         return False
 
     file = 'Z_' + ID0 + '.cat'
@@ -996,10 +1005,10 @@ def get_SFMS(red,age,mass,IMF=1,get_param=False, ylim=-99):
     CIMF = 0
     if IMF == 0:#
         CIMF = 0.23
-        print('SFMS is shifted to Salpeter IMF.')
+        _logger.debug('SFMS is shifted to the Salpeter IMF.')
     elif IMF == 2:
         CIMF = 0.04
-        print('SFMS is shifted to Kroupa IMF.')
+        _logger.debug('SFMS is shifted to the Kroupa IMF.')
 
     x = np.log10(mass) - CIMF #np.arange(6,13,0.1)
     tz = cosmo.age(z=red).value - age # in Gyr
@@ -1196,9 +1205,7 @@ def delta(x,A):
     yy = np.zeros(len(x),float)
     iix = np.argmin(np.abs(x))
     if len(x)%2 == 0:
-        logger= logging.getLogger( __name__ )
-        print(logger)
-        print('Input array has an even number.')
+        _logger.warning('Input array has an even number of elements.')
         yy[iix] = A/2.
         yy[iix+1] = A/2.
     else:
@@ -1242,7 +1249,7 @@ def get_fit(x, y, xer, yer, nsfh:str = 'Del.'):
         return resid
 
     out = minimize(residual_tmp, fit_params, method='powell')
-    print(fit_report(out))
+    _logger.debug(fit_report(out))
 
     t0 = out.params['t0'].value
     tau = out.params['tau'].value
@@ -1265,7 +1272,7 @@ def savecpkl(data, cpklfile, verbose=True):
     """
     Save data into cpklfile.
     """
-    if verbose: print(' => Saving data to cpklfile '+cpklfile)
+    _logger.debug('Saved %s'%cpklfile)
     f = open(cpklfile,'wb')
     cPickle.dump(data, f, 2)
     f.close()

@@ -1,4 +1,14 @@
 import numpy as np
+import logging
+_logger = logging.getLogger('gsf.plot')
+
+
+def _legend_if_labeled(ax, **kwargs):
+    '''Draw a legend only if the axes have labelled artists (avoids an empty legend frame).'''
+    handles, labels = ax.get_legend_handles_labels()
+    if handles:
+        return ax.legend(**kwargs)
+    return None
 # import sys
 import asdf
 import matplotlib.pyplot as plt
@@ -137,7 +147,7 @@ class PLOT(object):
         # This has to come after set_xticks;
         self.axes['ax1t'].set_xlim(Txmin, Txmax)
         self.axes['ax2t'].set_xlim(Txmin, Txmax)
-        self.axes['ax1'].legend(loc=0, fontsize=9)
+        _legend_if_labeled(self.axes['ax1'], loc=0, fontsize=9)
 
         dely2 = 0.1
         while (y2max-y2min)/dely2>7:
@@ -338,7 +348,7 @@ class PLOT(object):
                     try:
                         tau_ssp = float(self.mb.inputs['TAU_SSP'])
                     except:
-                        print('Warning : SSP tau is assumed to be %.3e'%(tau_lim))
+                        _logger.debug('SSP tau is assumed to be %.3e'%(tau_lim))
                         tau_ssp = tau_lim
                     delTl[aa] = tau_ssp/2.
                     delTu[aa] = tau_ssp/2.
@@ -411,9 +421,8 @@ class PLOT(object):
         tset_SFR_SED : float
             in Gyr. Time scale over which SFR estimate is averaged.
         '''
-        print('\n### Running plot_sfh ###\n')
         MB = self.mb
-        MB.logger.info('Running plot_sfh')
+        MB.logger.info('Computing the posterior star formation history...')
 
         bfnc = MB.bfnc
         ID = MB.ID
@@ -463,7 +472,7 @@ class PLOT(object):
             else:
                 samples = data['chain']
         except:
-            msg = ' =   >   NO keys of ndim and burnin found in cpkl, use input keyword values'
+            msg = 'Could not read the chain from the cpkl file.'
             print_err(msg, exit=False)
             return -1
 
@@ -643,10 +652,9 @@ class PLOT(object):
             # Do stuff...
             # time.sleep(0.01)
             # Update Progress Bar
-            printProgressBar(mm, mmax, prefix = 'Progress:', suffix = 'Complete', length = 40)
+            printProgressBar(mm+1, mmax, prefix = 'Posterior SFH', suffix = '', length = 40)
             mm += 1
 
-        print('')
 
         self.Avtmp = np.percentile(Av[:],[16,50,84])
 
@@ -810,7 +818,7 @@ class PLOT(object):
         self.mb.sfh_zfr84 = ZCp[:,2]
 
         # Save
-        self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_sfh_' + self.mb.ID + '.png', dpi=dpi)
+        self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_sfh_' + self.mb.ID + '.png', dpi=dpi, bbox_inches='tight', pad_inches=0.05)
 
         if return_figure:
             return self.axes['fig']
@@ -841,7 +849,7 @@ class PLOT(object):
         tset_SFR_SED : float
             in Gyr. Time scale over which SFR estimate is averaged.
         '''
-        print('\n### Running plot_sfh_tau ###\n')
+        self.mb.logger.info('Computing the posterior star formation history...')
         ###########################
         # Open result file
         ###########################
@@ -873,7 +881,7 @@ class PLOT(object):
         try:
             samples = data['chain'][:]
         except:
-            msg = ' =   >   NO keys of ndim and burnin found in cpkl, use input keyword values'
+            msg = 'Could not read the chain from the cpkl file.'
             print_err(msg, exit=False)
             return -1
 
@@ -988,10 +996,9 @@ class PLOT(object):
                 else:
                     SFRs_SED[mm,t] = -99
 
-            printProgressBar(mm, mmax, prefix = 'Progress:', suffix = 'Complete', length = 40)
+            printProgressBar(mm+1, mmax, prefix = 'Posterior SFH', suffix = '', length = 40)
             mm += 1
 
-        print('')
 
         self.Avtmp = np.percentile(Av[:],[16,50,84])
 
@@ -1135,7 +1142,7 @@ class PLOT(object):
         self.mb.sfh_zfr84 = ZCp[:,2]
 
         # Save
-        self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_sfh_' + self.mb.ID + '.png', dpi=dpi)
+        self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_sfh_' + self.mb.ID + '.png', dpi=dpi, bbox_inches='tight', pad_inches=0.05)
 
         if return_figure:
             return self.axes['fig']
@@ -1364,7 +1371,7 @@ class PLOT(object):
             if self.mb.f_dust:
                 self.axes['ax3t'] = self.axes['ax1'].inset_axes((0.7,.35,.28,.25))
             self.f_plot_resid = False
-            self.mb.logger.info('Grism data. f_plot_resid is turned off.')
+            self.mb.logger.debug('Grism data. f_plot_resid is turned off.')
         else:
             if self.f_plot_resid:
                 fig_mosaic = """
@@ -1537,7 +1544,7 @@ class PLOT(object):
                 ysumtmp2_prior[:] = nanpercentile_fast(ysumtmp2[:, :], 50, axis=0)
 
         elif f_fill:
-            self.mb.logger.info('f_fancyplot is False. f_fill is set to False.')
+            self.mb.logger.debug('f_fancyplot is False. f_fill is set to False.')
 
         # Calculate non-det chi2
         chi2, conw, con_up, chi_nd, nod, fin_chi2, bic, aic = self.show_chi2(self._hdul, ysump, wht3, ndim_eff, SNlim=SNlim, f_chind=f_chind, f_exclude=f_exclude)
@@ -1772,7 +1779,7 @@ class PLOT(object):
             hdr['zj50'] = np.nanpercentile(UVJ[:,3],50)
             hdr['zj84'] = np.nanpercentile(UVJ[:,3],84)
         except:
-            print('\nError when writinf UVJ colors;\n')
+            _logger.warning('Could not compute the UVJ colors.')
             pass
 
         # EW;
@@ -2039,7 +2046,7 @@ class PLOT(object):
                 self.axes['ax3t'].set_ylim(y3min, y3max)
             except:
                 if verbose:
-                    print('y3 limit is not specified.')
+                    _logger.debug('y3 limit is not specified.')
                 pass
 
         return tree_spec
@@ -2074,10 +2081,9 @@ class PLOT(object):
         plots
         '''
         MB = self.mb
-        MB.logger.info('Running plot_sed')
         MB.meta_sed = {}
 
-        print('\n### Running plot_sed ###\n')
+        self.mb.logger.info('Computing the posterior SED...')
 
         fnc  = self.mb.fnc
         bfnc = self.mb.bfnc
@@ -2117,7 +2123,7 @@ class PLOT(object):
         M50 = hdul[1].data['ms'][1]
         M84 = hdul[1].data['ms'][2]
         if verbose:
-            MB.logger.info('Total stellar mass is %.2e'%(M50))
+            MB.logger.debug('Total stellar mass is %.2e'%(M50))
 
         # Amplitude MC
         A50 = np.zeros(len(age), dtype=float)
@@ -2171,7 +2177,7 @@ class PLOT(object):
             DFILT = [x.strip() for x in DFILT.split(',')]
             # DFWFILT = fil_fwhm(DFILT, DIR_FILT)
             if verbose:
-                MB.logger.info('Total dust mass is %.2e'%(MD50))
+                MB.logger.debug('Total dust mass is %.2e'%(MD50))
         else:
             DFILT = []
             MD50 = 0
@@ -2381,7 +2387,7 @@ class PLOT(object):
         ####################
         self.DL = MB.cosmo.luminosity_distance(zbes).value * Mpc_cm #, **cosmo) # Luminositydistance in cm
         if f_grsm:
-            MB.logger.warning('This function (write_lines) needs to be revised.')
+            MB.logger.debug('write_lines needs to be revised.')
             PLOT.write_lines(self.mb.ID, zbes, DIR_OUT=self.mb.DIR_OUT)
 
         ##########################
@@ -2639,9 +2645,8 @@ class PLOT(object):
             # Do stuff...
             # time.sleep(0.01)
             # Update Progress Bar
-            printProgressBar(kk, mmax, prefix = 'Progress:', suffix = 'Complete', length = 40)
+            printProgressBar(kk+1, mmax, prefix = 'Posterior SED', suffix = '', length = 40)
 
-        print('')
 
         # Get ionizing photon?
         # Qh = get_Qh(x0 * u('AA'), ytmp_noatn * u('erg/s/cm^2/AA'), zmc, cosmo=self.mb.cosmo)
@@ -2675,9 +2680,9 @@ class PLOT(object):
         ## Save
         ####################
         if figpdf:
-            self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_spec_' + self.mb.ID + '.pdf', dpi=dpi)
+            self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_spec_' + self.mb.ID + '.pdf', dpi=dpi, bbox_inches='tight', pad_inches=0.05)
         else:
-            self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_spec_' + self.mb.ID + '.png', dpi=dpi)
+            self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_spec_' + self.mb.ID + '.png', dpi=dpi, bbox_inches='tight', pad_inches=0.05)
 
         if return_figure:
             return self.axes['fig']
@@ -2738,8 +2743,7 @@ class PLOT(object):
         egrism = np.concatenate([eg0,eg1,eg2])
         con4000b = (xgrism/zscl>3400) & (xgrism/zscl<3800) & (fgrism>0) & (egrism>0)
         con4000r = (xgrism/zscl>4200) & (xgrism/zscl<5000) & (fgrism>0) & (egrism>0)
-        print('Median SN at 3400-3800 is;', np.median((fgrism/egrism)[con4000b]))
-        print('Median SN at 4200-5000 is;', np.median((fgrism/egrism)[con4000r]))
+        _logger.debug('Median S/N at 3400-3800 AA: %s; at 4200-5000 AA: %s'%(np.median((fgrism/egrism)[con4000b]), np.median((fgrism/egrism)[con4000r])))
 
         # TEST;
         self.axes['ax1'].errorbar(xg2, fg2 * c/np.square(xg2)/d_scale, yerr=eg2 * c/np.square(xg2)/d_scale, lw=0.5, color='#DF4E00', zorder=10, alpha=1., label='', capsize=0)
@@ -2798,7 +2802,7 @@ class PLOT(object):
         -------
         plots
         '''
-        print('\n### Running plot_sed_tau ###\n')
+        self.mb.logger.info('Computing the posterior SED...')
 
         MB = self.mb
         fnc = self.mb.fnc
@@ -2839,7 +2843,7 @@ class PLOT(object):
         M50 = hdul[1].data['ms'][1]
         M84 = hdul[1].data['ms'][2]
         if verbose:
-            print('Total stellar mass is %.2e'%(M50))
+            _logger.debug('Total stellar mass is %.2e'%(M50))
 
         # Amplitude MC
         A50 = np.zeros(len(age), dtype=float)
@@ -2905,7 +2909,7 @@ class PLOT(object):
             DFILT = [x.strip() for x in DFILT.split(',')]
             # DFWFILT = fil_fwhm(DFILT, DIR_FILT)
             if verbose:
-                print('Total dust mass is %.2e'%(MD50))
+                _logger.debug('Total dust mass is %.2e'%(MD50))
             f_dust = True
         else:
             DFILT = []
@@ -3081,7 +3085,7 @@ class PLOT(object):
         ####################
         self.DL = self.mb.cosmo.luminosity_distance(zbes).value * Mpc_cm
         if f_grsm:
-            print('This function (write_lines) needs to be revised.')
+            _logger.debug('write_lines needs to be revised.')
             PLOT.write_lines(self.mb.ID, zbes, DIR_OUT=self.mb.DIR_OUT)
 
         ##########################
@@ -3277,9 +3281,8 @@ class PLOT(object):
             # Do stuff...
             # time.sleep(0.01)
             # Update Progress Bar
-            printProgressBar(kk, mmax, prefix = 'Progress:', suffix = 'Complete', length = 40)
+            printProgressBar(kk+1, mmax, prefix = 'Posterior SED', suffix = '', length = 40)
 
-        print('')
 
         # Pack necessary objects;
         self.dict_model = {'ysum':ysum, 'x0':x0, 'ytmp':ytmp, 'ytmp_nl':ytmp_nl, 'ytmp_noatn':ytmp_noatn,
@@ -3310,9 +3313,9 @@ class PLOT(object):
         ## Save
         ####################
         if figpdf:
-            self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_spec_' + self.mb.ID + '.pdf', dpi=dpi)
+            self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_spec_' + self.mb.ID + '.pdf', dpi=dpi, bbox_inches='tight', pad_inches=0.05)
         else:
-            self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_spec_' + self.mb.ID + '.png', dpi=dpi)
+            self.axes['fig'].savefig(self.mb.DIR_OUT + 'gsf_spec_' + self.mb.ID + '.png', dpi=dpi, bbox_inches='tight', pad_inches=0.05)
 
         if return_figure:
             return self.axes['fig']
@@ -3472,7 +3475,7 @@ class PLOT(object):
                         Flum = fline*Cons*1e-18 # luminosity in erg/s.
                         elum = esum *Cons*1e-18 # luminosity in erg/s.
                         SFR  = Flum * 6.58*1e-42
-                        print('SFR is', SFR/umag)
+                        _logger.debug('SFR is %s'%(SFR/umag))
                         EW_tmp   = simps( ((gaus(xxs,*popt)) * c/np.square(xxs)/d_scale)/yy2s, xxs)
                         EW_tmp_u = simps( ((gaus(xxs,*popt) + eyys/np.sqrt(len(xxs))) * c/np.square(xxs)/d_scale)/yy2s, xxs)
 
@@ -3487,7 +3490,7 @@ class PLOT(object):
                             Flum = fline*Cons*1e-18 # luminosity in erg/s.
                             elum = esum *Cons*1e-18 # luminosity in erg/s.
                             SFR  = Flum * 6.58*1e-42
-                            print('SFR, update, is', SFR/umag)
+                            _logger.debug('SFR, updated, is %s'%(SFR/umag))
                             EW_tmp   = simps( ((gaus(xxs[contmp2],*popt)) * c/np.square(xxs[contmp2])/d_scale)/yy2s[contmp2], xxs[contmp2])
                             EW_tmp_u = simps( ((gaus(xxs[contmp2],*popt) + eyys[contmp2]/np.sqrt(len(xxs[contmp2]))) * c/np.square(xxs[contmp2])/d_scale)/yy2s[contmp2], xxs[contmp2])
 
@@ -3528,7 +3531,7 @@ class PLOT(object):
                 samples = data['chain']
             return ndim, Nburn, samples
         except:
-            msg = ' =   >   NO keys of ndim and burnin found in cpkl, use input keyword values'
+            msg = 'Could not read the chain from the cpkl file.'
             print_err(msg, exit=False)
             return False, False, False
 
@@ -3577,29 +3580,21 @@ class PLOT(object):
         try:
             bic = bayesian_info_criterion(lnlike, ndim_eff, len(wht3[conw]))
         except:
-            print('BIC calculation failed, set to -99')
+            _logger.warning('BIC calculation failed; set to -99.')
             bic = -99
         try:
             aic = akaike_info_criterion(lnlike, ndim_eff, len(wht3[conw]))
         except:
-            print('AIC calculation failed, set to -99')
+            _logger.warning('AIC calculation failed; set to -99.')
             aic = -99
 
-        print('\n')
-        print('No-of-detection    : %d'%(len(wht3[conw])))
-        print('chi2               : %.3e'%(chi2))
-        if f_chind:
-            print('No-of-non-detection: %d'%(len(ey[con_up])))
-            print('chi2 for non-det   : %.3e'%(- 2 * chi_nd))
-        print('No-of-params       : %d'%(ndim_eff))
-        print('Degrees-of-freedom : %d'%(nod))
         if nod>0:
             fin_chi2 = (chi2 - 2 * chi_nd) / nod
         else:
             fin_chi2 = -99
-        print('Final chi2/nu      : %.3e'%(fin_chi2))
-        print('BIC : %.3e'%(bic))
-        print('AIC : %.3e'%(aic))
+        n_nd = len(ey[con_up]) if f_chind else 0
+        _logger.debug('Posterior model: chi2/nu = %.2f (chi2 = %.1f; %d detections, %d non-detections, %d parameters); BIC = %.1f, AIC = %.1f'%(
+            fin_chi2, chi2 - 2 * chi_nd, len(wht3[conw]), n_nd, ndim_eff, bic, aic))
 
         return chi2, conw, con_up, chi_nd, nod, fin_chi2, bic, aic
 
@@ -3695,14 +3690,9 @@ class PLOT(object):
                     fres = self.mb.band['%s_res'%self.mb.filts[iix2[ii]]][:]
                     ew_label.append(self.mb.filts[iix2[ii]])
 
-                    print('\n')
-                    print('EW016 for', x_ex[ii], 'is %d'%EW16[ii])
-                    print('EW050 for', x_ex[ii], 'is %d'%EW50[ii])
-                    print('EW084 for', x_ex[ii], 'is %d'%EW84[ii])
-                    print('%d_{-%d}^{+%d} , for sed error'%(EW50[ii],EW50[ii]-EW84[ii],EW16[ii]-EW50[ii]))
-                    print('Or, %d\\pm{%d} , for flux error'%(EW50[ii],EW50[ii]-EW50_er1[ii]))
+                    _logger.debug('EW of %s: %d (16th), %d (50th), %d (84th); flux-error-only uncertainty %d'%(x_ex[ii], EW16[ii], EW50[ii], EW84[ii], EW50[ii]-EW50_er1[ii]))
             except:
-                print('\nEW calculation; Failed.\n')
+                _logger.debug('EW calculation failed.')
                 EW16, EW50, EW84, EW50_er1, EW50_er2, cnt16, cnt50, cnt84, L16, L50, L84 = None, None, None, None, None, None, None, None, None, None, None
                 ew_label = []
                 pass
@@ -3777,14 +3767,14 @@ class PLOT(object):
                 try:
                     gsf_dict['primary_params']['%s_%d'%(key, perc)] = gsf_dict['sed']['%s_%d'%(key, perc)]
                 except:
-                    print('%s_%d'%(key, perc),'cannot be found')
+                    _logger.debug('%s_%d cannot be found'%(key, perc))
 
         for key in keys_param_sfh:
             for perc in percs:
                 try:
                     gsf_dict['primary_params']['%s_%d'%(key, perc)] = gsf_dict['sfh']['%s_%d'%(key, perc)]
                 except:
-                    print('%s_%d'%(key, perc),'cannot be found')
+                    _logger.debug('%s_%d cannot be found'%(key, perc))
 
         key = 'SFR'
         for t in range(len(tsets_SFR)):
@@ -3904,7 +3894,7 @@ class PLOT(object):
         xx = np.arange(100,400000)
         yy = xx * 0
         self.axes['ax1'].plot(xx, yy, ls='--', lw=0.5, color='k')
-        self.axes['ax1'].legend(loc=1, fontsize=11)
+        _legend_if_labeled(self.axes['ax1'], loc=1, fontsize=11)
         self.axes['ax1'].xaxis.labelpad = -3
 
         if self.f_grsm:

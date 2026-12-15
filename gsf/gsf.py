@@ -121,6 +121,17 @@ def run_gsf_all(parfile, fplt, cornerplot=True, f_plot_chain=True, f_Alog=True, 
     if not MB.flag_class:
         return False
 
+    if verbose:
+        import logging
+        for name in ['gsf', MB.logger.name]:
+            lg = logging.getLogger(name)
+            lg.setLevel(logging.DEBUG)
+            for h in lg.handlers:
+                h.setLevel(logging.DEBUG)
+
+    from . import __version__
+    MB.logger.info('gsf %s | %s | target %s | starting at step %d'%(__version__, parfile, MB.ID, fplt))
+
     # Register some params;
     MB.tau_lim = tau_lim
     MB.nthin = nthin
@@ -194,9 +205,7 @@ def run_gsf_all(parfile, fplt, cornerplot=True, f_plot_chain=True, f_Alog=True, 
         while (flag_suc and flag_suc!=2):
 
             MB.ndim = MB.ndim_keep
-            print('\n\n')
-            print('Making templates...')
-            print('\n\n')
+            MB.logger.info('Remaking the templates at the updated redshift...')
 
             # Make temp at the new z
             if MB.SFH_FORM == -99:
@@ -206,16 +215,14 @@ def run_gsf_all(parfile, fplt, cornerplot=True, f_plot_chain=True, f_Alog=True, 
             if not flag_suc:
                 return False
 
-            print('\n\n')
-            print('Going into another round with updated templates and redshift.')
-            print('\n\n')
+            MB.logger.info('Fitting again with the updated templates and redshift.')
 
             flag_suc = MB.main(cornerplot=cornerplot, f_plot_chain=f_plot_chain, f_shuffle=f_shuffle, amp_shuffle=amp_shuffle, Zini=Zini, 
                 f_prior_sfh=f_prior_sfh, norder_sfh_prior=norder_sfh_prior)
 
         # Total calculation time
         stop = timeit.default_timer()
-        print('The whole process took;',stop - start)
+        MB.logger.info('Fitting finished in %.1f s'%(stop - start))
 
     if not flag_suc:
         sys.exit()
@@ -263,6 +270,9 @@ def run_gsf_all(parfile, fplt, cornerplot=True, f_plot_chain=True, f_Alog=True, 
         # The physical-parameter corner plot (plot_sed.plot_corner_physparam_summary)
         # was removed from the package; see `gsf_corner_<ID>.png` from the fitting step instead.
         MB.logger.warning('`fplt=6` (physical-parameter corner plot) is no longer available.')
+
+    if fplt in (0, 1, 2, 3):
+        MB.logger.info('Done. Results are in %s'%os.path.abspath(MB.DIR_OUT))
 
     return MB
 

@@ -22,9 +22,7 @@ def get_param(self, res, fitc, tcalc=1., burnin=-1, gof=None):
         If None, CHI2 and CHI2NU are those of the initial fit, as before.
 
     '''
-    print('##########################')
-    print('### Writing parameters ###')
-    print('##########################')
+    self.logger.info('Writing the parameters...')
     # lib_all = self.lib_all
     tree = {}
     if self.fneb and self.fneb_tied and 'Aneb' not in res.flatchain.keys():

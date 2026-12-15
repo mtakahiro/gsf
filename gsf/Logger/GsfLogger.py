@@ -32,9 +32,23 @@ class ColoredFormatter(logging.Formatter):
         """Format the specified record as text."""
 
         record.color = self.colors.get(record.levelname, '')
-        record.reset = Style.RESET_ALL
+        record.reset = Style.RESET_ALL if self.colors else ''
 
         return super().format(record)
+
+
+class ConsoleFormatter(ColoredFormatter):
+    '''Short console format: INFO messages as they are, other levels with a (colored) tag.'''
+
+    def format(self, record) -> str:
+        msg = record.getMessage()
+        if record.exc_info:
+            msg += '\n' + self.formatException(record.exc_info)
+        if record.levelno == logging.INFO:
+            return msg
+        color = self.colors.get(record.levelname, '')
+        reset = Style.RESET_ALL if color else ''
+        return f'{color}{record.levelname}{reset}: {msg}'
 
 
 
@@ -43,17 +57,19 @@ class GsfLogger(metaclass=Singleton):
     '''This class defines the logging format, level and output.'''
 
     def __init__(self):
+        # Log files: full records, without colors.
         self.formatter = ColoredFormatter(
-            '{asctime} |{color} {levelname:8} {reset}| {name} | {message} | ({filename}:{lineno})',
+            '{asctime} | {levelname:8} | {name} | {message} | ({filename}:{lineno})',
             style='{', datefmt='%Y-%m-%d %H:%M:%S',
-            colors={
-                'DEBUG': Fore.CYAN,
-                'INFO': Fore.GREEN,
-                'WARNING': Fore.YELLOW,
-                'ERROR': Fore.RED,
-                'CRITICAL': Fore.RED + Back.WHITE + Style.BRIGHT,
-            }
         )
+        # Console: short messages; colors only on a terminal.
+        colors = {
+            'DEBUG': Fore.CYAN,
+            'WARNING': Fore.YELLOW,
+            'ERROR': Fore.RED,
+            'CRITICAL': Fore.RED + Back.WHITE + Style.BRIGHT,
+        } if sys.stdout.isatty() else {}
+        self.console_formatter = ConsoleFormatter(colors=colors)
         self.logLevel = None
         self.rootLogsDir = None
         self.today = strftime('%Y%m%d')
@@ -86,9 +102,7 @@ class GsfLogger(metaclass=Singleton):
         
         self.sh = logging.StreamHandler(sys.stdout)
         self.sh.setLevel(self.logLevel)
-        self.sh.setFormatter(self.formatter)
-
-        print(f"Log level set to {logging.getLevelName(self.logLevel)} and output to {self.rootLogsDir}")
+        self.sh.setFormatter(self.console_formatter)
         return self
 
     def getRootLogsDir(self):
@@ -106,7 +120,11 @@ class GsfLogger(metaclass=Singleton):
         logger.setLevel(self.logLevel)
 
         # avoid duplicating handlers   
-        if not any(isinstance(h, logging.StreamHandler) for h in logger.handlers):
+        # One console handler: the current one (its level may have changed since the last setLogger()).
+        for h in list(logger.handlers):
+            if isinstance(h, logging.StreamHandler) and not isinstance(h, logging.FileHandler) and h is not self.sh:
+                logger.removeHandler(h)
+        if self.sh not in logger.handlers:
             logger.addHandler(self.sh)
 
         # We want each class to log in its own file.
@@ -137,7 +155,28 @@ class GsfLogger(metaclass=Singleton):
                 fh.setFormatter(self.formatter)
                 logger.addHandler(fh)
 
+        # Messages from other gsf modules (logging.getLogger('gsf.<module>')) go to the same handlers.
+        if logger.name.startswith('gsf.'):
+            self._share_handlers(logger)
+
         return logger
+
+    def _share_handlers(self, logger):
+        '''Attach `logger`'s handlers to the parent `gsf` logger (once).'''
+        parent = logging.getLogger('gsf')
+        parent.setLevel(self.logLevel)
+        parent.propagate = False
+        for h in logger.handlers:
+            if h in parent.handlers:
+                continue
+            # Replace, rather than stack, handlers of the same kind/target (e.g. several fits in one session).
+            for old in list(parent.handlers):
+                same_file = isinstance(h, logging.FileHandler) and isinstance(old, logging.FileHandler) \
+                    and old.baseFilename == h.baseFilename
+                same_console = not isinstance(h, logging.FileHandler) and not isinstance(old, logging.FileHandler)
+                if same_file or same_console:
+                    parent.removeHandler(old)
+            parent.addHandler(h)
     
     @staticmethod
     def getDefaultLogger(loggerName, logLevel):

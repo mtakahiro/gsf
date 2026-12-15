@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Command-line output
+- A run prints about twenty short lines: the gsf version, input file and target, one line per stage
+  (templates, initial fit, redshift, sampling, timing) and where the results went. Details that used to
+  fill the screen (banners, per-template parameters, lmfit reports, the full keyword dictionary,
+  per-filter line-flux warnings, emcee's autocorrelation notice in the preliminary redshift fit) now go to
+  the log file and to the console only with `verbose=True`.
+- INFO messages print without a prefix; warnings and errors print as `WARNING: ...` / `ERROR: ...`,
+  colored only on a terminal. The log file keeps timestamps, levels, module names and source lines.
+- All modules log through one `gsf` logger, so their messages share the console and log-file handlers.
+- Progress bars redraw in place and only on a terminal; in a redirected log they print one line when done.
+  emcee shows its progress bar only on a terminal. `tqdm` is now a dependency.
+- No "Welcome to gsf" message on import. Fatal errors are logged and exit with status 1.
+
+### Plots
+- Figures look the same on Linux, macOS and Windows: text and math labels both use STIX, which ships with
+  matplotlib. Before, the font family was spelled `StixGeneral` and math used DejaVu Sans, so labels
+  mixed two typefaces and `Å` was drawn as `A` on systems without the font installed under that name.
+- SED and SFH figures are saved with a tight bounding box, so axis labels are no longer cut off.
+- No empty legend boxes when nothing in the panel is labelled.
+
 ## v2.1.1 - 2026-12-15
 
 A more accurate model for broadband photometry (IGM and dust averaged over each filter, accurate filter
