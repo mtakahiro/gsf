@@ -7,12 +7,13 @@ import pytest
 from astropy.cosmology import WMAP9
 
 import gsf
+from gsf.paths import get_config_dir
 from gsf.function import filconv, apply_dust
 from gsf.function_class import _ModelProjection, IGM_MODELS
 from gsf.function_igm import inoue_igm, dijkstra_igm_abs
 from gsf.fitting import Mainbody
 
-CONFIG = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(gsf.__file__))), 'config')
+CONFIG = get_config_dir() # installed package or source tree
 DIR_FILT = os.path.join(CONFIG, 'filter', '')
 FILTS = ['1', '4', '6', '203', '205', '18', '20'] # HST/ACS, WFC3/IR, IRAC; 0.4-8 um
 ZGAL = 6.5
