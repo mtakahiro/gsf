@@ -28,7 +28,7 @@ All notable changes to this project will be documented in this file.
 
 ### Documentation
 - `parameters.rst`: an alphabetical index of all configuration keywords, `IGM_MODEL`, `TAU_SSP`, the file
-  format, and a pointer to the command-line options. A test checks that every accepted keyword is documented.
+  format, and a pointer to the command-line options. A test checks that every accepted keyword is documented; `docs/make_keyword_index.py` rebuilds the index.
 - `templates.rst`, `redshift_fitting.rst`: how the model is projected onto filters and spectra.
 - API reference lists all test modules. `example/get_configfile.py` writes `IGM_MODEL`.
 

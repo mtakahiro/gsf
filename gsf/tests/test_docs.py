@@ -42,4 +42,4 @@ def test_keyword_index_is_complete():
     index = text[text.index('Keyword index\n'):]
     in_index = set(re.findall(r'``([^`]+)``', index))
     missing = [key for key in _accepted_keywords() if key not in in_index]
-    assert not missing, 'Keywords missing from the keyword index: %s'%missing
+    assert not missing, 'Keywords missing from the keyword index (run python docs/make_keyword_index.py): %s'%missing
