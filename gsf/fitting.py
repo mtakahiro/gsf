@@ -151,7 +151,7 @@ class Mainbody(GsfBase):
                            'BPASS', 'DIR_BPASS',
                            'LIST_TEMP',
                            'TAUMIN', 'TAUMAX', 'DELTAU', 'NPEAK', 
-                           'XHIFIX', 'IGM_MODEL'
+                           'XHIFIX', 'IGM_MODEL', 'TAU_SSP'
                            ],
 
             'Templates_nebular' : [

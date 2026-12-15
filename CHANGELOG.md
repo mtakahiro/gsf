@@ -24,6 +24,14 @@ All notable changes to this project will be documented in this file.
   (`XHIFIX`, `F_XHI`) enters only the Dijkstra model, as in the references; with the Inoue model those keys
   are now ignored with a warning (before, `F_XHI 1` added a parameter that the model did not use).
 
+- `TAU_SSP` is now an accepted keyword (it was read by the SFH plot but reported as unknown).
+
+### Documentation
+- `parameters.rst`: an alphabetical index of all configuration keywords, `IGM_MODEL`, `TAU_SSP`, the file
+  format, and a pointer to the command-line options. A test checks that every accepted keyword is documented.
+- `templates.rst`, `redshift_fitting.rst`: how the model is projected onto filters and spectra.
+- API reference lists all test modules. `example/get_configfile.py` writes `IGM_MODEL`.
+
 ### Removed
 - Unused lines in the Dijkstra, Mason & Gronke and Madau IGM functions.
 
