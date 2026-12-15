@@ -25,6 +25,11 @@ All notable changes to this project will be documented in this file.
   now also takes the broadband fluxes from the full-resolution spectrum at the given redshift.
 
 ### Added
+- The header of `gsf_params_<ID>` gives the goodness of fit of the posterior-median model, with the likelihood
+  of the fit: `CHI2` (detections), `CHI2_ND` (non-detections), `NDET`, `NND`, `DOF`, `CHI2NU`, `LNLIKE` and
+  `BIC`. `CHI2` and `CHI2NU` used to be those of the initial least-squares fit (now `CHI2_INI`, `CHI2NU_INI`),
+  and `BIC` was -99. The likelihood terms are computed by one function (`Post._like_terms`), shared by
+  `lnprob_emcee` and `Post.goodness_of_fit`.
 - `IGM_MODEL`: `INOUE` (Inoue et al. 2014; default) or `DIJKSTRA` (Dijkstra 2014). The neutral fraction
   (`XHIFIX`, `F_XHI`) enters only the Dijkstra model, as in the references; with the Inoue model those keys
   are now ignored with a warning (before, `F_XHI 1` added a parameter that the model did not use).

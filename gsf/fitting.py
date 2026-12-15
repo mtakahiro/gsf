@@ -2516,8 +2516,18 @@ class Mainbody(GsfBase):
             stop = timeit.default_timer()
             tcalc = stop - start
 
+            # Goodness of fit of the posterior-median model, with the likelihood of the fit;
+            try:
+                gof = class_post.goodness_of_fit(res.params, self.dict['fy'], self.dict['ey'], self.dict['wht2'],
+                    self.dict['NR'], self.f_dust, self.ndim, SNlim=self.SNlim, NRbb_lim=self.NRbb_lim, f_chind=f_chind)
+                self.logger.info('Posterior-median model: chi2 = %.2f (%d detections), chi2 of non-detections = %.2f (%d), chi2/nu = %.3f, ln L = %.2f'%(
+                    gof['chi2'], gof['n_det'], gof['chi2_nd'], gof['n_nd'], gof['chi2nu'], gof['lnlike']))
+            except Exception as e:
+                self.logger.warning('Chi-square of the posterior-median model failed (%s); writing that of the initial fit.'%e)
+                gof = None
+
             # Then writing;
-            get_param(self, res, fitc, tcalc=tcalc, burnin=burnin)
+            get_param(self, res, fitc, tcalc=tcalc, burnin=burnin, gof=gof)
 
             return 2 # Cannot set to 1, to distinguish from retuen True
 
