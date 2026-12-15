@@ -1,236 +1,131 @@
+'''
+Nested sampling (``MC_SAMP NEST``, dynesty) with the same model and likelihood as the MCMC samplers.
+
+The log-likelihood is ``Post.lnprob_emcee`` (posterior_flexible.py), so nebular/AGN templates, xhi,
+upper limits (``USE_UPLIM``, ``SNlim``) and the data masks are identical to emcee/zeus. Priors are split:
+
+- Priors that are separable and have an inverse CDF go into the prior transform: the uniform bounds of
+  every free parameter, the tabulated redshift prior (``p_prior`` on ``z_prior``), and the normal or
+  lognormal priors in ``key_params_prior`` (e.g. ``AVPRIOR_SIGMA``).
+- The other priors (SFH polynomial prior, ``neb_correlate``) stay in the likelihood. The log-evidence is
+  then offset by a constant that depends only on the prior settings, so compare evidences only between
+  runs with the same prior settings.
+'''
 import numpy as np
-import sys
-import scipy.integrate as integrate
-from scipy import special,stats
+from scipy import stats
 
-from .function import *
 
-class Post_nested:
+# Priors that PriorTransform can take over from Post.lnprob_emcee (see `skip_priors` there).
+PRIOR_ZMC = 'zmc'
+PRIOR_KEY_PARAMS = 'key_params'
+
+
+class PriorTransform:
     '''
-    #####################
-    # Function for MCMC
-    #####################
+    Maps a point of the unit cube to parameter values, in the order of the free parameters of `out`
+    (the same order as the MCMC chain).
+
+    Parameters
+    ----------
+    mb : Mainbody
+    out : lmfit result
+        Its free parameters (``vary``) and their bounds define the parameter space.
     '''
-    def __init__(self, mainbody, params=None):
-        self.mb = mainbody
-        self.params = params
+    def __init__(self, mb, out):
+        self.keys = []
+        self.mins = []
+        self.maxs = []
+        for key in out.params:
+            if out.params[key].vary:
+                self.keys.append(key)
+                self.mins.append(float(out.params[key].min))
+                self.maxs.append(float(out.params[key].max))
+        self.mins = np.asarray(self.mins)
+        self.maxs = np.asarray(self.maxs)
+        if not (np.all(np.isfinite(self.mins)) and np.all(np.isfinite(self.maxs))):
+            bad = [k for k, lo, hi in zip(self.keys, self.mins, self.maxs) if not (np.isfinite(lo) and np.isfinite(hi))]
+            raise ValueError('Nested sampling needs finite bounds for every free parameter; unbounded: %s'%bad)
 
-    def residual(self, pars, fy, ey, wht, f_fir=False, out=False):
-        '''
-        Parameters
-        ----------
-        out   : model as second output. For lnprob func.
-        f_fir : Bool. If dust component is on or off.
+        # Per-parameter inverse CDF on [min, max]; None means uniform.
+        self._ppf = [None] * len(self.keys)
+        self.skip_priors = set()
 
-        Returns
-        -------
-        residual of model and data.
+        # Redshift prior (tabulated);
+        if getattr(mb, 'fzmc', 0) == 1 and 'zmc' in self.keys:
+            ii = self.keys.index('zmc')
+            self._ppf[ii] = _TabulatedPPF(mb.z_prior, mb.p_prior, self.mins[ii], self.maxs[ii])
+            self.skip_priors.add(PRIOR_ZMC)
 
-        '''
+        # Normal (AV*) and lognormal priors; same densities as Post.get_normal_prior / get_lognormal_prior.
+        key_params_prior = list(getattr(mb, 'key_params_prior', []))
+        if key_params_prior:
+            for key_param, sigma in zip(key_params_prior, mb.key_params_prior_sigma):
+                if key_param not in self.keys:
+                    continue
+                ii = self.keys.index(key_param)
+                if key_param[:2] == 'AV':
+                    # Post.get_normal_prior evaluates norm.pdf((y - mu) * sqrt(2) / sigma), mu = 0.
+                    dist = stats.norm(loc=0, scale=sigma / np.sqrt(2))
+                else:
+                    dist = stats.lognorm(sigma)
+                self._ppf[ii] = _TruncatedPPF(dist, self.mins[ii], self.maxs[ii])
+            self.skip_priors.add(PRIOR_KEY_PARAMS)
 
-        vals = pars #.valuesdict()
-        model, x1 = self.mb.fnc.get_template(vals)
+    @property
+    def ndim(self):
+        return len(self.keys)
 
-        if self.mb.f_dust:
-            model_dust, x1_dust = self.mb.fnc.tmp04_dust(vals)
-            n_optir = len(model)
-
-            # Add dust flux to opt/IR grid.
-            model[:] += model_dust[:n_optir]
-
-            # then append only FIR flux grid.
-            model = np.append(model,model_dust[n_optir:])
-            x1 = np.append(x1,x1_dust[n_optir:])
-
-        f = self._get_f(vals)
-
-        #con_res = (model>0) & (wht>0) #& (ey>0)
-        sig = np.sqrt(1./wht + (f**2*model**2))
-
-        if fy is None:
-            print('Data is none')
-            resid = model #[con_res]
-        else:
-            resid = (model - fy) / sig
-
-        if not out:
-            return resid # i.e. residual/sigma. Because is_weighted = True.
-        else:
-            return resid, model # i.e. residual/sigma. Because is_weighted = True.
-
-
-    def _get_f(self, vals):
-        '''Fractional error-inflation factor, from the `logf` parameter (see Post.residual).'''
-        if not self.mb.ferr:
-            return 0
-        try:
-            logf = vals['logf']
-            return np.exp(float(getattr(logf, 'value', logf)))
-        except (KeyError, TypeError):
-            return 0
+    def __call__(self, u):
+        '''Unit cube -> parameters. Returns a new array; `u` is not modified (dynesty reuses it).'''
+        u = np.asarray(u, dtype=float)
+        x = self.mins + u * (self.maxs - self.mins)
+        for ii, ppf in enumerate(self._ppf):
+            if ppf is not None:
+                x[ii] = ppf(u[ii])
+        return x
 
 
-    def get_dict(self, pars):
+class _TruncatedPPF:
+    '''Inverse CDF of the frozen scipy distribution `dist` truncated to [lo, hi]. A class, not a
+    closure, so that the prior transform can be pickled for a process pool.'''
+    def __init__(self, dist, lo, hi):
+        self.dist, self.lo, self.hi = dist, lo, hi
+        self.clo, self.chi = dist.cdf(lo), dist.cdf(hi)
+        if not self.chi > self.clo:
+            raise ValueError('The prior has no probability within [%g, %g].'%(lo, hi))
 
-        ii = 0
-        for key in self.params:
-            if self.params[key].vary:
-                self.params[key].value = pars[ii]
-                ii += 1
-        return self.params
-
-
-    def residual_nest(self, pars, fy, ey, wht, f_fir=False, out=False):
-        '''
-        Parameters
-        ----------
-        out   : model as second output. For lnprob func.
-        f_fir : Bool. If dust component is on or off.
-
-        Returns
-        -------
-        residual of model and data.
-
-        '''
-
-        vals = self.get_dict(pars)
-        model, x1 = self.mb.fnc.get_template(vals)
-
-        if self.mb.f_dust:
-            model_dust, x1_dust = self.mb.fnc.tmp04_dust(vals)
-            n_optir = len(model)
-
-            # Add dust flux to opt/IR grid.
-            model[:] += model_dust[:n_optir]
-            # then append only FIR flux grid.
-            model = np.append(model,model_dust[n_optir:])
-            x1 = np.append(x1,x1_dust[n_optir:])
-
-        f = self._get_f(vals)
-
-        #con_res = (model>0) & (wht>0) #& (ey>0)
-        sig = np.sqrt(1./wht + (f**2*model**2))
-
-        if fy is None:
-            print('Data is none')
-            resid = model #[con_res]
-        else:
-            resid = (model - fy) / sig
-
-        if not out:
-            return resid # i.e. residual/sigma. Because is_weighted = True.
-        else:
-            return resid, model # i.e. residual/sigma. Because is_weighted = True.
+    def __call__(self, u):
+        return float(np.clip(self.dist.ppf(self.clo + u * (self.chi - self.clo)), self.lo, self.hi))
 
 
-    def func_tmp(self, xint, eobs, fmodel):
-        '''
-        A function used for chi2 calculation for non-detection in lnprob.
-        '''
-        int_tmp = np.exp(-0.5 * ((xint-fmodel)/eobs)**2)
-        return int_tmp
+class _TabulatedPPF:
+    '''
+    Inverse CDF of the density used by Post.lnprob_emcee for the redshift: the value of `prob` at the
+    nearest point of `grid`, i.e. piecewise constant on cells centred on the grid points, truncated to [lo, hi].
+    '''
+    def __init__(self, grid, prob, lo, hi):
+        grid = np.asarray(grid, dtype=float)
+        prob = np.asarray(prob, dtype=float)
+        order = np.argsort(grid)
+        grid, prob = grid[order], np.clip(prob[order], 0, None)
+        edges = np.concatenate([[-np.inf], (grid[1:] + grid[:-1]) / 2, [np.inf]])
+        edges = np.clip(edges, lo, hi)
+        mass = prob * np.diff(edges)
+        if not np.sum(mass) > 0:
+            raise ValueError('The redshift prior has no probability within [%g, %g].'%(lo, hi))
+        # Cells without probability have no width in the cdf, so they are never drawn.
+        self.cdf = np.concatenate([[0], np.cumsum(mass)]) / np.sum(mass)
+        self.edges, self.lo, self.hi = edges, lo, hi
+
+    def __call__(self, u):
+        return float(np.clip(np.interp(u, self.cdf, self.edges), self.lo, self.hi))
 
 
-    def prior_transform(self, pars):
-        """
-        A function defining the tranform between the parameterisation in the unit hypercube
-        to the true parameters.
-
-        Args:
-            theta (tuple): a tuple containing the parameters.
-            
-        Returns:
-            tuple: a new tuple or array with the transformed parameters.
-        """
-
-        # dynesty requires the input unit cube not to be modified in place;
-        pars = np.array(pars, dtype=float, copy=True)
-        if True:
-            ii = 0
-            for key in self.params:
-                if self.params[key].vary:
-                    cmin = self.params[key].min
-                    cmax = self.params[key].max
-                    cprim = pars[ii]
-                    pars[ii] = cprim*(cmax-cmin) + cmin
-                    ii += 1
-
-        '''
-        mmu = 0.     # mean of Gaussian prior on m
-        msigma = 10. # standard deviation of Gaussian prior on m
-        m = mmu + msigma*ndtri(mprime) # convert back to m
-        '''
-
-        return pars
-
-
-    def lnlike(self, pars, fy, ey, wht, f_fir, f_chind=True, SNlim=1.0, lnpreject=-np.inf):
-        '''
-        Returns
-        -------
-        log likelihood
-
-        Note:
-        =====
-        This is a copy from lnprob, with respr=0.
-
-        '''
-        resid, model = self.residual_nest(pars, fy, ey, wht, f_fir, out=True)
-        f = self._get_f(self.params)
-        con_up = (ey>0) & (fy/ey<=SNlim)
-        con_res = (model>=0) & (wht>0) & (fy>0) & (ey>0) # Instead of model>0; model>=0 is for Lyman limit where flux=0.
-        if f_chind:
-            # Non-detections enter only through the upper-limit term below, not also as detections.
-            con_res &= ~con_up
-        sig_con = np.sqrt(1./wht[con_res]+f**2*model[con_res]**2) # To avoid error message.
-        chi_nd = 0.0
-
-        if f_chind and len(fy[con_up])>0:
-            x_erf = (ey[con_up]/SNlim - model[con_up]) / (np.sqrt(2) * ey[con_up]/SNlim)
-            f_erf = special.erf(x_erf)
-            if np.min(f_erf) <= -1:
-                return lnpreject
-            else:
-                chi_nd = np.sum( np.log(np.sqrt(np.pi / 2) * ey[con_up]/SNlim * (1 + f_erf)) )
-            lnlike = -0.5 * (np.sum(resid[con_res]**2 + np.log(2 * 3.14 * sig_con**2)) - 2 * chi_nd)
-        else:
-            lnlike = -0.5 * (np.sum(resid[con_res]**2 + np.log(2 * 3.14 * sig_con**2)))
-
-        return lnlike
-
-
-    def lnprob(self, pars, fy, ey, wht, f_fir, f_chind=True, SNlim=1.0, lnpreject=-np.inf):
-        '''
-        Returns:
-        ========
-        log posterior
-
-        '''
-
-        vals = pars #.valuesdict()
-        f = self._get_f(vals)
-
-        resid, model = self.residual(pars, fy, ey, wht, f_fir, out=True)
-        con_up = (ey>0) & (fy/ey<=SNlim)
-        con_res = (model>=0) & (wht>0) & (fy>0) & (ey>0) # Instead of model>0; model>=0 is for Lyman limit where flux=0.
-        if f_chind:
-            # Non-detections enter only through the upper-limit term below, not also as detections.
-            con_res &= ~con_up
-        sig_con = np.sqrt(1./wht[con_res]+f**2*model[con_res]**2) # To avoid error message.
-        chi_nd = 0.0
-
-        if f_chind and len(fy[con_up])>0:
-            x_erf = (ey[con_up]/SNlim - model[con_up]) / (np.sqrt(2) * ey[con_up]/SNlim)
-            f_erf = special.erf(x_erf)
-            if np.min(f_erf) <= -1:
-                return lnpreject
-            else:
-                chi_nd = np.sum( np.log(np.sqrt(np.pi / 2) * ey[con_up]/SNlim * (1 + f_erf)) )
-            lnlike = -0.5 * (np.sum(resid[con_res]**2 + np.log(2 * 3.14 * sig_con**2)) - 2 * chi_nd)
-        else:
-            lnlike = -0.5 * (np.sum(resid[con_res]**2 + np.log(2 * 3.14 * sig_con**2)))
-
-        respr = 0 # Flat prior...
-        lnposterior = lnlike + respr
-
-        return lnposterior
+def nested_loglike(theta, post, out, fy, ey, wht, NR, f_fir, skip_priors=(), **kwargs):
+    '''
+    Log-likelihood for dynesty: Post.lnprob_emcee with the priors that the prior transform already
+    applies left out (`skip_priors`). The remaining priors (SFH, neb_correlate) are included.
+    '''
+    lnp = post.lnprob_emcee(theta, out.params, fy, ey, wht, NR, f_fir, out=out, f_val=True,
+                            skip_priors=skip_priors, **kwargs)
+    return lnp

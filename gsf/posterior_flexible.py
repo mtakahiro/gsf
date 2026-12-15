@@ -309,7 +309,7 @@ class Post():
 
     def lnprob_emcee(self, pos, pars, fy:float, ey:float, wht:float, NR:float, f_fir:bool, f_chind:bool=True, SNlim:float=1.0, f_scale:bool=False, 
         lnpreject=-np.inf, f_like:bool=False, flat_prior:bool=False, gauss_prior:bool=True, f_val:bool=True, nsigma:float=1.0, out=None,
-        f_prior_sfh=False, alpha_sfh_prior=100, norder_sfh_prior=3, verbose=False, NRbb_lim=10000):
+        f_prior_sfh=False, alpha_sfh_prior=100, norder_sfh_prior=3, verbose=False, NRbb_lim=10000, skip_priors=()):
         '''
         Parameters
         ----------
@@ -326,6 +326,10 @@ class Post():
             This is pos of sampler.run_mcmc(pos, self.nmc, progress=True).
         out : 
             Just for keywords.
+        skip_priors : 
+            Priors to leave out, because the caller applies them otherwise (the prior transform of
+            nested sampling, see posterior_nested.py): 'zmc' (redshift prior), 'key_params' (the
+            normal/lognormal priors of key_params_prior).
 
         Returns:
         --------
@@ -399,7 +403,7 @@ class Post():
                 respr += np_log(p_gauss)
 
         # Prior for redshift:
-        if self.mb.fzmc == 1:
+        if self.mb.fzmc == 1 and 'zmc' not in skip_priors:
             zprior = self.mb.z_prior
             prior = self.mb.p_prior
 
@@ -416,7 +420,7 @@ class Post():
             respr += self.get_sfh_prior(vals, norder=norder_sfh_prior, alpha=alpha_sfh_prior)
 
         # lognormal-prior for any params;
-        for ii,key_param in enumerate(self.mb.key_params_prior):
+        for ii,key_param in enumerate(self.mb.key_params_prior if 'key_params' not in skip_priors else []):
             if key_param[:2] == 'AV':
                 sigma = self.mb.key_params_prior_sigma[ii]
                 respr += self.get_normal_prior(vals, key_param, sigma=sigma, mu=0)

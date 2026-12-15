@@ -212,6 +212,11 @@ def get_param(self, res, fitc, tcalc=1., burnin=-1, gof=None):
         'nwalker':nwalker,
         'version':gsf.__version__
         })
+    if hasattr(res, 'logz'):
+        # Nested sampling: log-evidence and run statistics.
+        tree_meta.update({'logz':(res.logz, 'ln evidence (nested sampling)'),
+                          'logzerr':(res.logzerr, 'error of logz'),
+                          'nlive':res.nlive, 'ncall':res.ncall})
     # fits;
     prihdr = fits.Header()
     for key in tree_meta.keys():

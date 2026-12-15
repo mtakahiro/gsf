@@ -155,7 +155,7 @@ class Mainbody(GsfBase):
                          'FNELD', 'NCPU', 'F_ERR', 'ZVIS', 'F_MDYN',
                          'NTEMP', 'DISP', 'SIG_TEMP', 'VDISP', 
                          'FORCE_AGE', 'NORDER_SFH_PRIOR', 'NEBULAE_PRIOR',
-                         'F_XHI'],
+                         'F_XHI', 'DLOGZ', 'NEST_SAMPLE', 'NEST_SEED', 'NEST_MAXCALL'],
 
             'Data' : ['ID', 'MAGZP', 'DIR_TEMP', 
                       'CAT_BB', 'CAT_BB_DUST', 'SNLIM',
@@ -1957,6 +1957,11 @@ class Mainbody(GsfBase):
         if self.f_nested:
             self.logger.warning('Nested sample is on. Nelder is used to save time')
             self.fneld = 1 
+        # Nested sampling settings (MC_SAMP NEST);
+        self.nest_dlogz = float(self.inputs.get('DLOGZ', 0.1))
+        self.nest_sample = str(self.inputs.get('NEST_SAMPLE', 'rwalk')).strip()
+        self.nest_seed = int(self.inputs['NEST_SEED']) if 'NEST_SEED' in self.inputs else None
+        self.nest_maxcall = int(float(self.inputs['NEST_MAXCALL'])) if 'NEST_MAXCALL' in self.inputs else None
 
         try:
             self.ntemp = int(self.inputs['NTEMP'])
@@ -2371,44 +2376,53 @@ class Mainbody(GsfBase):
             elif self.f_nested:
                 import dynesty
                 from dynesty import NestedSampler
+                from .posterior_nested import PriorTransform, nested_loglike
 
-                nlive = self.nmc      # number of live point
-                nthreads = ncpu       # use one CPU core
-                bound = 'multi'   # use MutliNest algorithm for bounds
-                sample = 'unif' #'rwalk' # uniform sampling
-                tol = 0.01         # the stopping criterion
-                ndim_nest = self.ndim #0
+                # Same likelihood as the MCMC samplers (Post.lnprob_emcee); separable priors are
+                # applied by the prior transform, the others (SFH, neb_correlate) stay in the likelihood.
+                ptform = PriorTransform(self, out)
+                if self.f_Mdyn:
+                    self.logger.warning('The dynamical-mass prior is not used in nested sampling.')
+                nlive = self.nmc # number of live points
+                # Random walks within the bounds by default: in the example (8 free parameters, information
+                # ~40 nats), 'unif' took many times longer, as the bounds shrink much more slowly than the posterior.
+                sample = self.nest_sample
+                logl_kwargs = {'skip_priors':tuple(ptform.skip_priors), 'lnpreject':-np.inf, 'f_chind':f_chind,
+                    'f_prior_sfh':f_prior_sfh, 'norder_sfh_prior':norder_sfh_prior, 'SNlim':self.SNlim, 'NRbb_lim':self.NRbb_lim}
+                logl_args = (class_post, out, self.dict['fy'], self.dict['ey'], self.dict['wht2'], self.dict['NR'], self.f_dust)
+                pool, loglike_fn, args_fn, kwargs_fn = self._get_pool(ncpu, nested_loglike, logl_args, logl_kwargs)
+                self.logger.info('Nested sampling with %d live points, %d free parameters, sample=%s, dlogz=%.3f.'%(nlive, ptform.ndim, sample, self.nest_dlogz))
 
-                #pars, fy, ey, wht, f_fir
-                logl_kwargs = {} #{'pars':out.params, 'fy':dict['fy'], 'ey':dict['ey'], 'wht':dict['wht2'], 'f_fir':self.f_dust}
-                logl_args = [self.dict['fy'], self.dict['ey'], self.dict['wht2'], self.f_dust]
-                ptform_kwargs = {} #{'pars': out.params}
-                ptform_args = []
+                sampler = NestedSampler(loglike_fn, ptform, ptform.ndim, bound='multi', sample=sample, nlive=nlive,
+                    logl_args=args_fn, logl_kwargs=kwargs_fn, pool=pool, queue_size=(ncpu if pool is not None else None),
+                    rstate=np.random.default_rng(self.nest_seed))
 
-                from .posterior_nested import Post_nested
-                class_post_nested = Post_nested(self, params=out.params)
-
-                # Initialize;
-                sampler = NestedSampler(class_post_nested.lnlike, class_post_nested.prior_transform, ndim_nest, walks=self.nwalk,\
-                bound=bound, sample=sample, nlive=nlive, ptform_args=ptform_args, logl_args=logl_args, logl_kwargs=logl_kwargs)
-
-                # Run;
-                # NMC sets the number of live points; the run stops when the remaining evidence < dlogz,
-                # or after `maxiter_nest` iterations. (Previously NMC itself was used as `maxiter`,
-                # which stopped the run after only NMC iterations, before the live points converged.)
-                maxiter_nest = 20 * nlive
-                maxcall_nest = 2000 * nlive
-                sampler.run_nested(dlogz=tol, maxiter=maxiter_nest, maxcall=maxcall_nest, print_progress=self.f_disp)
-                if sampler.results.niter >= maxiter_nest or np.sum(sampler.results.ncall) >= maxcall_nest:
-                    self.logger.warning('Nested sampling stopped at the iteration/call limit (%d/%d) before reaching dlogz=%.2f.'%(maxiter_nest, maxcall_nest, tol))                 
+                # Run until the remaining evidence < dlogz. The number of iterations needed is about
+                # nlive x (information in nats), which is often 30-50 here, so no iteration limit is set;
+                # NEST_MAXCALL (default 5000 x nlive) is a safety limit on likelihood calls.
+                maxiter_nest = None
+                maxcall_nest = self.nest_maxcall if self.nest_maxcall is not None else 5000 * nlive
+                try:
+                    sampler.run_nested(dlogz=self.nest_dlogz, maxiter=maxiter_nest, maxcall=maxcall_nest, print_progress=self.f_disp)
+                finally:
+                    if pool is not None:
+                        pool.close()
+                        pool.join()
+                if np.sum(sampler.results.ncall) >= maxcall_nest:
+                    self.logger.warning('Nested sampling stopped at the call limit (NEST_MAXCALL=%d) before reaching dlogz=%.3f; the posterior and lnZ are not converged.'%(maxcall_nest, self.nest_dlogz))
                 res0 = sampler.results # get results dictionary from sampler
-                
+
                 # Equally-weighted posterior samples (nested samples carry importance weights);
                 try:
-                    samples_eq = res0.samples_equal()
-                except AttributeError:
+                    samples_eq = res0.samples_equal(rstate=np.random.default_rng(self.nest_seed))
+                except (AttributeError, TypeError):
                     from dynesty.utils import resample_equal
                     samples_eq = resample_equal(res0.samples, np.exp(res0.logwt - res0.logz[-1]))
+                nest_logz, nest_logzerr = float(res0.logz[-1]), float(res0.logzerr[-1])
+                nest_ncall = int(np.sum(res0.ncall))
+                self.logger.info('log-evidence lnZ = %.3f +- %.3f (%d iterations, %d likelihood calls, information H = %.1f nats).'%(nest_logz, nest_logzerr, res0.niter, nest_ncall, float(res0.information[-1])))
+                if f_prior_sfh or getattr(self, 'neb_correlate', False):
+                    self.logger.info('SFH/neb_correlate priors are in the likelihood, so lnZ is offset by a constant; compare lnZ only between runs with the same priors.')
 
                 # Result structure;
                 res = _SamplerResult(out.params)
@@ -2437,6 +2451,7 @@ class Mainbody(GsfBase):
                 # Inserting result from res0 into res structure;
                 res = get_res(flatchain, var_names, params_value, res)
                 res.bic = -99
+                res.logz, res.logzerr, res.ncall, res.nlive = nest_logz, nest_logzerr, nest_ncall, nlive
             else:
                 msg = 'Sampling is not specified. Failed. Exiting.'
                 print_err(msg, exit=True)
@@ -2457,9 +2472,13 @@ class Mainbody(GsfBase):
             use_pickl = True
             if use_pickl:
                 cpklname = 'gsf_chain_' + self.ID + '.cpkl'
-                savecpkl({'chain':flatchain,
-                              'burnin':burnin, 'nwalkers':self.nwalk,'niter':self.nmc,'ndim':self.ndim},
-                             savepath+cpklname) # Already burn in
+                tree_chain = {'chain':flatchain,
+                              'burnin':burnin, 'nwalkers':self.nwalk,'niter':self.nmc,'ndim':self.ndim}
+                if self.f_nested:
+                    # Nested sampling: equally-weighted samples; no walkers.
+                    tree_chain.update({'nwalkers':0, 'niter':len(flatchain), 'logz':res.logz, 'logzerr':res.logzerr,
+                                       'nlive':res.nlive, 'ncall':res.ncall})
+                savecpkl(tree_chain, savepath+cpklname) # Already burn in
             else:
                 cpklname = 'gsf_chain_' + self.ID + '.asdf'
                 tree = {'chain':flatchain.to_dict(), 'burnin':burnin, 'nwalkers':self.nwalk,'niter':self.nmc,'ndim':self.ndim}
