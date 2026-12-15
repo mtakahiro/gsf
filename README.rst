@@ -1,18 +1,21 @@
-.. |ss| raw:: html
+gsf
+~~~
 
-   <strike>
+.. image:: https://github.com/mtakahiro/gsf/actions/workflows/tests.yml/badge.svg
+   :target: https://github.com/mtakahiro/gsf/actions/workflows/tests.yml
+   :alt: Tests
 
-.. |se| raw:: html
+.. image:: https://img.shields.io/pypi/v/gsf.svg
+   :target: https://pypi.org/project/gsf/
+   :alt: PyPI
 
-   </strike>
+**gsf** is a flexible SED-fitting code for galaxies, with non-parametric star formation and
+metallicity histories.
 
-gsf 
-~~~~~~~~~~~~~~~~~~~~~~
-version 1.7 and after
-
-- SED fitting code used in `Morishita et al. (2018) <http://adsabs.harvard.edu/abs/2018ApJ...856L...4M>`__ and `Morishita et al. (2019) <https://ui.adsabs.harvard.edu/abs/2019ApJ...877..141M/abstract>`__. 
-- This code utilizes fsps or BPASS templates; fsps templates are generated within the code by using python-fsps.
-- This code was originally designed for HST grism data; now it can be used for a geranal purpose (e.g., broadband photometry, JWST prism).
+- Used in `Morishita et al. (2018) <http://adsabs.harvard.edu/abs/2018ApJ...856L...4M>`__ and `Morishita et al. (2019) <https://ui.adsabs.harvard.edu/abs/2019ApJ...877..141M/abstract>`__.
+- Uses FSPS templates (generated within the code with python-fsps) or BPASS templates.
+- Originally designed for HST grism data; it now fits broadband photometry, grism and slit spectra, and JWST/NIRSpec
+  prism spectra, optionally with nebular emission, AGN, and far-IR dust emission.
 
 
 *Why do I need gsf?*
@@ -43,92 +46,101 @@ Demonstration
 
 - Fitting movie can be found `here <https://youtu.be/pdkA9Judd-M>`__.
 
-Pre-requirement
-~~~~~~~~~~~~~~~
 
-- python 3.13 or newer
-- astropy
-- Pandas
-- multiprocess
-- lmfit (no older than v1.0.0)
-- emcee (no older than v3.0.0)
-- corner
-- python-fsps (v0.3.0 or newer)
-- fsps
+Installation
+~~~~~~~~~~~~
 
-
-Installation & Documentation
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Required packages will be installed by;
-
-.. code-block:: bash
-
-    git clone https://github.com/mtakahiro/gsf.git
-    cd gsf 
-    pip install -r requirements.txt 
-
-If a user prefers to install in a new conda environment, execute the following before the command above;
+gsf requires Python 3.13 or newer. Creating a new environment is recommended:
 
 .. code-block:: bash
 
     conda create -n gsf python=3.13
     conda activate gsf
 
-Then, make sure to install `fsps <https://github.com/cconroy20/fsps>`__ and `python-fsps <https://github.com/dfm/python-fsps>`__ by following their instruction.
-
-Lastly, make sure to set an environmental variable, `GSF`, to the path of the gsf repository (where `config` directory is visible):
+Install the latest release from PyPI, or the development version from this repository:
 
 .. code-block:: bash
 
-    export GSF=/path/to/gsf/repo/
+    pip install gsf
 
+    # or
+    git clone https://github.com/mtakahiro/gsf.git
+    cd gsf
+    pip install -e ".[test]"
 
-Check your installation by;
+The dependencies (astropy, numpy, scipy, lmfit, emcee, zeus-mcmc, asdf, corner, matplotlib, python-fsps, ...)
+are installed automatically. For nested sampling (``MC_SAMP NEST``), also run ``pip install "gsf[nested]"``.
+
+python-fsps needs the `FSPS <https://github.com/cconroy20/fsps>`__ data files. Follow
+`its instructions <https://github.com/dfm/python-fsps>`__ and set ``SPS_HOME``:
 
 .. code-block:: bash
 
-    python -m pytest
+    git clone https://github.com/cconroy20/fsps.git /path/to/fsps
+    export SPS_HOME=/path/to/fsps/
 
-Done!! :tada:
+Set ``GSF`` to the gsf repository (the directory that contains ``config/``, with the filter curves).
+If it is not set, gsf uses the directory that contains the package.
+
+.. code-block:: bash
+
+    export GSF=/path/to/gsf/
+
+Check your installation (the unit tests do not need the FSPS data):
+
+.. code-block:: bash
+
+    python -m pytest gsf/tests
+
 
 Examples
 ~~~~~~~~
-An example data set is stored at at `gsf_examples <https://github.com/mtakahiro/gsf_examples/tree/master/example/>`__
+A small example (one galaxy with HST and Spitzer photometry) is in `example/ <./example/>`__:
 
 .. code-block:: bash
 
-    python run_gsf.py test.input <flag>
+    cd example
+    python run_gsf.py gds_43114.input 0
 
-
-If one needs a new config file
+More example data and `notebooks <https://github.com/mtakahiro/gsf_examples/tree/master/example/>`__ are in
+`gsf_examples <https://github.com/mtakahiro/gsf_examples>`__. To make a new configuration file:
 
 .. code-block:: bash
 
     python example/get_configfile.py
 
-Take a look at `notebooks <https://github.com/mtakahiro/gsf_examples/tree/master/example/>`__ for other use cases.
-
 
 Execution flag
 ~~~~~~~~~~~~~~
-- 0: Generate z=0 templates (takes a while if MILES is specified in the fsps config file). Start from here if any critical parameter (e.g., Z-range, age bins) in config file is changed. This will then automatically proceed to the next step.
-- 1: Redshift template to z=z_input, by using existing z=0 templates (from Step 0). This will then automatically proceed to the next step.
-- 2: Main fitting part run, by using existing redshifted templates (from step1). This will then automatically proceed to the next step.
-- 3: Create plots by using the fitting results.
+- 0: Generate z=0 templates (takes a while if MILES is specified in the fsps config file). Start from here if any critical parameter (e.g., Z-range, age bins) in the config file is changed. This then proceeds to the next step.
+- 1: Redshift the templates to z=z_input, using the existing z=0 templates (from step 0). This then proceeds to the next step.
+- 2: Main fitting, using the existing redshifted templates (from step 1). This then proceeds to the next step.
+- 3: Create plots from the fitting results.
+
+
+Tips
+~~~~
+- The input redshift is given by ``ZMC`` (``ZGAL`` from older versions is still accepted). With ``F_ZMC 1``,
+  redshift is a free parameter within ``ZMCMIN``-``ZMCMAX`` (default: ``ZMC`` +/- 1).
+- ``NWALK`` must be at least twice the number of free parameters (it is raised automatically otherwise).
+- ``NCPU`` > 1 runs the sampler on several processes. It helps when the likelihood is expensive (e.g. long spectra);
+  for photometry-only fits, a single process is usually faster.
+- With ``ADD_AGN 1``, the default AGN model is a power law, f ~ lambda^AGNTAU; set ``AGNTAUMIN``/``AGNTAUMAX`` to slopes (e.g. -3 to 3).
 
 
 Release notes
 ~~~~~~~~~~~~~
-- V2.0: Functional SFH model (exponentional, delayed tau, etc.) is back functional. Cleaned up some plotting scripts.  
-- V1.9: Some output files (mostly fits) are underdeprecation warning; Try to use *.asdf files.
-- V1.8: JWST prism spectrum can be fit. Usability in Notebook has been improved. Logger has been implemented (thanks to Antonio Addis).
+- V2.1: Python 3.13 / NumPy 2 support. Many bug fixes that affect results (MCMC burn-in, redshift range, IGM attenuation
+  during redshift fitting, far-IR dust templates, tau models, nested sampling) and a faster likelihood. See `CHANGELOG.md <./CHANGELOG.md>`__.
+- V2.0: Functional SFH model (exponential, delayed tau, etc.) is back. Cleaned up some plotting scripts.
+- V1.9: Some output files (mostly fits) are deprecated; use the asdf files instead.
+- V1.8: JWST prism spectra can be fit. Usability in notebooks has been improved. Logger has been implemented (thanks to Antonio Addis).
 - V1.7.4: pytest has been implemented.
-- V1.6: Emission lines can be added to the stellar templates. This is controlled by two parameter, Aneb (amplitude) and logU.
-- Far-IR data set can be fit simultaneously with a simple gray body spectrum (to be published in a future version).
+- V1.6: Emission lines can be added to the stellar templates, controlled by two parameters, Aneb (amplitude) and logU.
+- Far-IR data can be fit simultaneously with a simple gray body spectrum.
 - V1.3: log-space samplings for amplitude parameters are implemented.
-- V1.2: BPASS templates can also be implemented. Those who wish to try the functionality, please contact the author.
-- Data set without grism data, despite the code's name, can be also provided.
+- V1.2: BPASS templates can also be used. Those who wish to try the functionality, please contact the author.
+- Data sets without grism data, despite the code's name, can be also provided.
 
 
 Citation
