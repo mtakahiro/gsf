@@ -5,9 +5,24 @@ import numpy as np
 from scipy import stats
 from numpy import exp as np_exp
 from numpy import log as np_log
-from scipy.special import erf
+from scipy.special import erf, log_ndtr
 from scipy.stats import lognorm,norm
 from .function import get_line_flux,fnutolam
+
+
+def upper_limit_lnlike(model, sigma_lim):
+    '''
+    Sum of log(sqrt(pi/2) * s * (1 + erf(x))), with x = (s - model) / (sqrt(2) * s),
+    i.e. the non-detection term of Sawicki (2012), for upper limits s = sigma_lim.
+
+    Computed as log(sqrt(2 pi) s) + log Phi(sqrt(2) x), using scipy's log_ndtr,
+    so it stays finite (and keeps decreasing) for models far above the limit,
+    where 1 + erf(x) underflows to 0.
+    '''
+    model = np.asarray(model, dtype=float)
+    sigma_lim = np.asarray(sigma_lim, dtype=float)
+    x = (sigma_lim - model) / sigma_lim
+    return np.sum(np_log(np.sqrt(2 * np.pi) * sigma_lim) + log_ndtr(x))
 
 
 class Post():
@@ -33,7 +48,7 @@ class Post():
         if cache is None or cache[0] != key or cache[1] is not fy or cache[2] is not ey or cache[3] is not wht or cache[4] is not NR:
             with np.errstate(divide='ignore', invalid='ignore'):
                 con_data = (wht>0) & (fy>0) & (ey>0)
-                con_up = (ey>0) & (fy/ey<=SNlim) & (NRbb_lim<NR)
+                con_up = (ey>0) & (fy/ey<=SNlim) & (NR>=NRbb_lim)
             cache = (key, fy, ey, wht, NR, con_data, con_up)
             self._mask_cache = cache
         return cache[5], cache[6]
@@ -118,7 +133,7 @@ class Post():
             logf = -np.inf # temporary... (if f is param, then take from vals dictionary.)
 
         if f_only_spec:
-            contmp = (self.mb.dict['NR']<10000)
+            contmp = (self.mb.dict['NR']<self.mb.NRbb_lim)
             fy = fy[contmp]
             ey = ey[contmp]
             wht = wht[contmp]
@@ -142,8 +157,8 @@ class Post():
             resid = (model - fy) / np.sqrt(sig)
 
         if self.mb.ferr and f_penlize:
-            # Penalize redisual;
-            tmp = (model - fy)**2 / sig + np_log(2*3.14*sig**2)
+            # Penalize redisual; sig is a variance here, so the normalisation is log(2*pi*sig).
+            tmp = (model - fy)**2 / sig + np_log(2*np.pi*sig)
             con_res = (tmp>0) & (~np.isinf(tmp))
             resid[con_res] = np.sqrt(tmp[con_res])
 
@@ -290,16 +305,10 @@ class Post():
         # con_up = (ey>0) & (fy/ey<=SNlim)
         # Or force avoid spec??
         if f_chind and np.any(con_up):
-            x_erf = (ey[con_up]/SNlim - model[con_up]) / (np.sqrt(2) * ey[con_up]/SNlim)
-            f_erf = erf(x_erf)
-            if np.min(f_erf) <= -1:
-                #return lnpreject
-                lnlike = -0.5 * (np.sum(resid[con_res]**2 + np_log(2 * 3.14 * sig_con**2)))
-            else:
-                chi_nd = np.sum( np_log(np.sqrt(np.pi / 2) * ey[con_up]/SNlim * (1 + f_erf)) )
-            lnlike = -0.5 * (np.sum(resid[con_res]**2 + np_log(2 * 3.14 * sig_con**2)) - 2 * chi_nd)
+            chi_nd = upper_limit_lnlike(model[con_up], ey[con_up]/SNlim)
+            lnlike = -0.5 * (np.sum(resid[con_res]**2 + np_log(2 * np.pi * sig_con**2)) - 2 * chi_nd)
         else:
-            lnlike = -0.5 * (np.sum(resid[con_res]**2 + np_log(2 * 3.14 * sig_con**2)))
+            lnlike = -0.5 * (np.sum(resid[con_res]**2 + np_log(2 * np.pi * sig_con**2)))
 
         # Scale likeligood; Do not make this happen yet.
         if f_scale:

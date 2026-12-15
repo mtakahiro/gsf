@@ -203,6 +203,8 @@ def run_gsf_all(parfile, fplt, cornerplot=True, f_plot_chain=True, f_Alog=True, 
                 flag_suc = make_templates(MB, tau_lim=MB.tau_lim, nthin=MB.nthin, delwave=MB.delwave)
             else:
                 flag_suc = make_templates(MB, tau_lim=MB.tau_lim, nthin=MB.nthin, delwave=MB.delwave)
+            if not flag_suc:
+                return False
 
             print('\n\n')
             print('Going into another round with updated templates and redshift.')
@@ -221,8 +223,8 @@ def run_gsf_all(parfile, fplt, cornerplot=True, f_plot_chain=True, f_Alog=True, 
     if fplt <= 3 and flag_suc:
 
         # Use the final redshift;
-        hd_sum = fits.open(os.path.join(MB.DIR_OUT, 'gsf_params_%s.fits'%MB.ID))[0].header
-        MB.zgal = hd_sum['ZMC']
+        with fits.open(os.path.join(MB.DIR_OUT, 'gsf_params_%s.fits'%MB.ID)) as hdul:
+            MB.zgal = hdul[0].header['ZMC']
 
         if not MB.ztemplate:
             if MB.SFH_FORM == -99:
