@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## v2.2.0 - 2026-12-15
+## v2.1.1 - 2026-12-15
 
 A more accurate model for broadband photometry (IGM and dust averaged over each filter, accurate filter
 integrals, continuous in redshift), nested sampling with the same likelihood as emcee, the goodness of fit of
