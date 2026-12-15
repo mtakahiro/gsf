@@ -2,7 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## v2.2.0 - 2026-12-15
+
+A more accurate model for broadband photometry (IGM and dust averaged over each filter, accurate filter
+integrals, continuous in redshift), nested sampling with the same likelihood as emcee, the goodness of fit of
+the posterior in the output header, many bug fixes, and installation without `GSF`. Fit results change: see
+"Changed" and "Fixed".
 
 ### Nested sampling
 - `MC_SAMP NEST` now uses the same model and likelihood as emcee. Before, it left out the nebular and AGN
@@ -38,6 +43,22 @@ All notable changes to this project will be documented in this file.
   now also takes the broadband fluxes from the full-resolution spectrum at the given redshift.
 
 ### Fixed
+- chi2, reduced chi2, BIC and AIC printed by the plotting step (`show_chi2`) divided by sigma instead of
+  sigma^2, so they depended on flux units.
+- Upper limits: when the model exceeded a limit by about 6 sigma or more, the term was dropped (`erf` reached
+  -1), so a model far above a limit scored better than one slightly above. Now computed with `log_ndtr`. The
+  first broadband filter was left out of the upper-limit mask.
+- emcee early stop accepted a 1000% change in the autocorrelation time (`nconverge`); now 1%.
+- `get_shuffle` started most walkers exactly at the best fit.
+- `get_ews` did not subtract the continuum; `get_logU` was 2 dex off (c in m/s with cm).
+- `save_files_sfh` and `plot_sfh_tau`: wrong time bins, ineffective age mask, partial normalisation, and the
+  mass panel plotting the SFR.
+- Crashes: `Zini` as an array, `zman` without its range, more than three spectra, `delwave=0` with FIR dust or
+  the AGN power law, plots with FIR dust or without photometry, `get_sed_plot` defaults, `sim_spec` on
+  NumPy >= 2.5, `quick_fit` followed by `main`, `TDUSTMIN == TDUSTMAX`, `example/run_fit_mp.py`.
+- Batch runs: one figure per SFH plot, figures and FITS/ASDF files closed, no duplicate log handlers.
+  Broadband rows are numbered from `NRbb_lim`.
+- Logs go to `<rootPath>/logs` (`./logs` in the run directory) instead of always `/tmp/logs`.
 - With free redshift and plotting in the same run (`fplt` 1), the plots used the templates of the fit (at the
   input `ZMC`) as if they were at the best-fit redshift, because templates were not remade once made in the
   session. They are now remade whenever the redshift differs (`MB.ztemplate_z`).
