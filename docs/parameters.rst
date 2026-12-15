@@ -355,12 +355,18 @@ IGM
    * - Keyword
      - Type
      - Description
+   * - ``IGM_MODEL``
+     - str
+     - ``INOUE`` (default): Lyman-series and Lyman-continuum absorption of Inoue et al. (2014).
+       ``DIJKSTRA``: damping wing of a partially neutral IGM (Dijkstra 2014). See :doc:`templates`.
    * - ``XHIFIX``
      - float
-     - Neutral fraction of the IGM, in log. Used only by the Dijkstra (2014) model, which is not the default (see :doc:`templates`).
+     - Neutral fraction of the IGM, :math:`\log x_\mathrm{HI}`. ``IGM_MODEL DIJKSTRA`` only; ignored, with a
+       warning, with the Inoue model, which has no neutral fraction. If neither this nor ``F_XHI`` is given,
+       the Dijkstra model uses a neutral fraction that rises linearly from 0 at z=5 to 1 at z=8.
    * - ``F_XHI``
      - int
-     - If 1, the neutral fraction is a free parameter (Dijkstra model only).
+     - If 1, :math:`\log x_\mathrm{HI}` is a free parameter, with a flat prior in [-6, 0]. ``IGM_MODEL DIJKSTRA`` only.
 
 Not supported
 -------------

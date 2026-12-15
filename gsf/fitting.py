@@ -34,6 +34,7 @@ from .write_param import get_param
 from .minimizer import Minimizer
 from .posterior_flexible import Post
 from .function_igm import get_XI
+from .function_class import IGM_MODELS
 
 from .Logger.GsfBase import GsfBase
 try:
@@ -150,7 +151,7 @@ class Mainbody(GsfBase):
                            'BPASS', 'DIR_BPASS',
                            'LIST_TEMP',
                            'TAUMIN', 'TAUMAX', 'DELTAU', 'NPEAK', 
-                           'XHIFIX'
+                           'XHIFIX', 'IGM_MODEL'
                            ],
 
             'Templates_nebular' : [
@@ -922,18 +923,7 @@ class Mainbody(GsfBase):
         if self.verbose:
             self.logger.info('No. of params are : %d'%(self.ndim))
 
-        # XHI as a param;
-        if 'XHIFIX' in inputs:
-            self.x_HI_input = float(inputs['XHIFIX']) # in log(XHI)
-            self.fxhi = False
-        else:
-            self.x_HI_input = None
-            if 'F_XHI' in inputs:
-                self.fxhi = str2bool(inputs['F_XHI'])
-                if self.fxhi:
-                    self.ndim += 1
-            else:
-                self.fxhi = False
+        self.set_igm_model(inputs)
 
         # Line
         try:
@@ -1752,6 +1742,33 @@ class Mainbody(GsfBase):
         self.fit_params = fit_params
 
         return f_add
+
+
+    def set_igm_model(self, inputs):
+        '''Reads IGM_MODEL, XHIFIX and F_XHI.
+
+        The neutral fraction of the IGM is a parameter of the Dijkstra (2014) damping-wing model only;
+        the Inoue et al. (2014) model (default) has none, so XHIFIX and F_XHI are ignored with it.
+        '''
+        # IGM model;
+        self.igm_model = inputs.get('IGM_MODEL', 'INOUE').strip().upper()
+        if self.igm_model not in IGM_MODELS:
+            msg = 'IGM_MODEL must be one of %s (got %s).'%(', '.join(IGM_MODELS), self.igm_model)
+            self.logger.error(msg)
+            raise ValueError(msg)
+
+        # XHI as a param; the neutral fraction enters only the Dijkstra (2014) model.
+        self.x_HI_input = None
+        self.fxhi = False
+        if self.igm_model == 'DIJKSTRA':
+            if 'XHIFIX' in inputs:
+                self.x_HI_input = float(inputs['XHIFIX']) # in log(XHI)
+            elif 'F_XHI' in inputs:
+                self.fxhi = str2bool(inputs['F_XHI'])
+                if self.fxhi:
+                    self.ndim += 1
+        elif 'XHIFIX' in inputs or str2bool(inputs.get('F_XHI', '0')):
+            self.logger.warning('XHIFIX and F_XHI are ignored with IGM_MODEL=INOUE, which has no neutral fraction (Inoue et al. 2014). Set IGM_MODEL=DIJKSTRA to use them.')
 
 
     def set_param(self):

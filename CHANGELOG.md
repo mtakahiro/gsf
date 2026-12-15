@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Changed
+- Broadband models are now the average over each filter of the full-resolution model spectrum, with IGM
+  absorption and dust attenuation applied in the rest frame, at the redshift of each sample (the weighting of
+  `filconv`, integrated on a fixed grid for each filter with the spectrum interpolated linearly, so that the
+  model is continuous in redshift; on the example with `--delwave 20`, this agrees with a fine-grid integral
+  to 0.1%, while the `filconv` broadband templates are off by up to 10% in the rest-frame far-UV). Before, IGM and dust were evaluated at the filter centre,
+  which is wrong for a filter that covers the Lyman break, and redshift was handled by three approximations
+  (none at `ZMC`, a nearest-neighbour shift within 0.1, `filconv` beyond), so the likelihood jumped at
+  `ZMC` +- 0.1 and the shift within 0.1 went in the wrong direction for spectra.
+- Spectral pixels are taken from the templates at their rest-frame wavelength (linear interpolation).
+- `get_template` returns the data wavelengths (spectral pixels and filter centres) rather than shifted ones.
+  `deltaz_lim` and `nprec` are kept as arguments but are no longer used.
+- The same code is shared by `Func` and `Func_tau`, including `get_template_single` (used for the plots), which
+  now also takes the broadband fluxes from the full-resolution spectrum at the given redshift.
+
+### Added
+- `IGM_MODEL`: `INOUE` (Inoue et al. 2014; default) or `DIJKSTRA` (Dijkstra 2014). The neutral fraction
+  (`XHIFIX`, `F_XHI`) enters only the Dijkstra model, as in the references; with the Inoue model those keys
+  are now ignored with a warning (before, `F_XHI 1` added a parameter that the model did not use).
+
+### Removed
+- Unused lines in the Dijkstra, Mason & Gronke and Madau IGM functions.
+
 ## v2.1.0 - 2026-12-14
 
 Python 3.13 / NumPy 2.x support, bug fixes, and speed-ups.

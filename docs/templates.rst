@@ -72,11 +72,34 @@ These templates are kept in memory for the fit. The wavelength sampling can be c
 Dust attenuation and IGM absorption
 -----------------------------------
 Dust attenuation (``DUST_MODEL``) and IGM absorption are applied during the fit, at the current Av and redshift
-of each sample, rather than stored in the templates. For the IGM, gsf uses the analytic model of
-`Inoue et al. (2014) <https://ui.adsabs.harvard.edu/abs/2014MNRAS.442.1805I/>`__ (Lyman-series and Lyman-continuum
-absorption by the Lyman-alpha forest and damped Lyman-alpha systems). A model of IGM damping-wing absorption
-by a partially neutral IGM (`Dijkstra 2014 <https://ui.adsabs.harvard.edu/abs/2014PASA...31...40D/>`__),
-with the neutral fraction set by ``XHIFIX`` or ``F_XHI``, is also implemented but is not used by default.
+of each sample, rather than stored in the templates. ``IGM_MODEL`` selects the IGM model:
+
+- ``INOUE`` (default): the analytic model of
+  `Inoue et al. (2014) <https://ui.adsabs.harvard.edu/abs/2014MNRAS.442.1805I/>`__, i.e. Lyman-series and
+  Lyman-continuum absorption by the Lyman-alpha forest and damped Lyman-alpha systems, averaged over sightlines.
+  It does not depend on the neutral fraction of the IGM, so ``XHIFIX`` and ``F_XHI`` are ignored.
+- ``DIJKSTRA``: the damping wing of a partially neutral IGM, with optical depth proportional to the neutral
+  fraction :math:`x_\mathrm{HI}` (`Dijkstra 2014 <https://ui.adsabs.harvard.edu/abs/2014PASA...31...40D/>`__,
+  Eq. 30), and complete absorption blueward of Lyman alpha. :math:`x_\mathrm{HI}` is fixed by ``XHIFIX``, or is
+  a free parameter with ``F_XHI 1``.
+
+Both curves, and the dust attenuation, are applied to the full-resolution model spectrum in the rest frame. The
+broadband model fluxes are then the averages of that spectrum over each filter, at the redshift of the sample:
+
+.. math::
+
+    f_\nu^\mathrm{band} = {\int R(\lambda)\, f_\nu(\lambda / (1+z))\, d\lambda / \lambda
+    \over \int R(\lambda)\, d\lambda / \lambda},
+
+the weighting of :func:`gsf.function.filconv`. The integral is evaluated on a fixed grid for each filter (its
+own sampling, or half the template pixel where that is finer), with the model spectrum interpolated linearly,
+so that the model is continuous in redshift. A filter that covers the Lyman break, or a steep part of the
+attenuation curve, therefore sees the transmission averaged over its band, not the value at its central
+wavelength. Spectra are evaluated pixel by pixel, at the rest-frame wavelength of each pixel.
+
+The broadband templates written in step 1 are made with :func:`gsf.function.filconv`, which sums over the
+template pixels inside each filter. On coarse templates (large ``--delwave``) this is less accurate where the
+spectrum is steep (by up to 10% in the rest-frame far-UV in the example), and the fit no longer uses them directly.
 
 
 Far-IR dust emission
