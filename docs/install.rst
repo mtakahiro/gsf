@@ -17,13 +17,7 @@ automatically by pip. A new environment is recommended:
 
 Installing gsf
 --------------
-The latest release from PyPI:
-
-.. code-block:: bash
-
-    pip install gsf
-
-Or the development version, from the repository:
+Install gsf from the repository:
 
 .. code-block:: bash
 
@@ -31,7 +25,9 @@ Or the development version, from the repository:
     cd gsf
     pip install -e ".[test]"
 
-Optional extras: ``pip install "gsf[nested]"`` for nested sampling (dynesty), and ``pip install "gsf[docs]"``
+gsf is not on PyPI. The package named ``gsf`` on PyPI is an unrelated project; do not ``pip install gsf``.
+
+Optional extras: ``pip install -e ".[nested]"`` for nested sampling (dynesty), and ``pip install -e ".[docs]"``
 to build this documentation.
 
 
@@ -55,8 +51,8 @@ repository. Set ``GSF`` to the directory that contains ``config/``:
 
     export GSF=/path/to/gsf/
 
-If ``GSF`` is not set, gsf uses the directory that contains the installed package (which works for an
-editable install from the repository). A different location can also be given with ``CONFIG`` in the
+If ``GSF`` is not set, gsf uses the directory that contains the package, which works for the editable
+install above. A different location can also be given with ``CONFIG`` in the
 configuration file.
 
 

@@ -36,7 +36,7 @@ Fitting
      - Number of walkers of the preliminary redshift fit (run if ``F_ZMC`` is 1). Required.
    * - ``MC_SAMP``
      - str
-     - Sampler: ``EMCEE`` (default; emcee with differential-evolution moves), ``ZEUS`` (or ``SLICE``, ``2``; zeus ensemble slice sampler), or ``NEST`` (or ``1``; dynesty nested sampling, needs ``pip install gsf[nested]``).
+     - Sampler: ``EMCEE`` (default; emcee with differential-evolution moves), ``ZEUS`` (or ``SLICE``, ``2``; zeus ensemble slice sampler), or ``NEST`` (or ``1``; dynesty nested sampling, needs ``pip install -e ".[nested]"``).
    * - ``FNELD``
      - int/str
      - Minimizer for the initial parameters: 0=Powell, 1=Nelder-Mead, 2=leastsq, or any `lmfit method <https://lmfit.github.io/lmfit-py/fitting.html#choosing-different-fitting-methods>`__ name. Required.

@@ -39,3 +39,5 @@ __pycache__/
 gsf.egg-info/scm_*.json
 docs/_build/
 *.profraw
+gsf/version.py
+gsf.egg-info/
