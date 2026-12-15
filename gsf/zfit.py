@@ -48,7 +48,8 @@ def residual_z(pars, xm_tmp, fm_tmp, xobs, fobs, eobs, NR, data_len, NRbb_lim=10
     # Same as interp1d(kind='nearest', fill_value="extrapolate");
     fm_s = interp_nearest(xm_s, fm_tmp, xobs)
 
-    Cs = [Cz0s, Cz1s, Cz2s]
+    # Only the first three spectra have free normalizations; the others are fixed at 1.
+    Cs = [Cz0s, Cz1s, Cz2s] + [1.0] * max(0, len(data_len) - 3)
     fy02 = []
     ey02 = []
     for ii in range(len(data_len)):

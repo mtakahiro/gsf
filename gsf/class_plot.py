@@ -22,6 +22,30 @@ from .function_igm import *
 from .templates import get_LSF
 
 
+def _read_fits(file):
+    '''Read a FITS file fully into memory and close it, so no file handle is left open.'''
+    with fits.open(file, memmap=False) as hdul:
+        return fits.HDUList([hdu.copy() for hdu in hdul])
+
+
+def _chi_nondetection(sig, model):
+    '''
+    Upper-limit term of the log-likelihood (Sawicki 2012), sum of log(sqrt(pi/2) sig (1 + erf(x)))
+    with x = (sig - model) / (sqrt(2) sig). Written with log_ndtr, as 1 + erf(x) = 2 ndtr(sqrt(2) x),
+    so it stays finite when the model is far above the limit (where erf(x) rounds to -1).
+    '''
+    from scipy.special import log_ndtr
+    sig = np.asarray(sig, dtype=float)
+    x_erf = (sig - model) / (np.sqrt(2) * sig)
+    return np.sum(np.log(np.sqrt(2 * np.pi) * sig) + log_ndtr(np.sqrt(2) * x_erf))
+
+
+def _read_asdf_tree(file):
+    '''Read an ASDF file's tree fully into memory (numpy arrays) and close the file.'''
+    with asdf.open(file, lazy_load=False, memmap=False) as af:
+        return {key: af.tree[key] for key in af.tree}
+
+
 class PLOT(object):
     '''
     '''
@@ -130,7 +154,14 @@ class PLOT(object):
     def define_axis_sfh(self, f_log_sfh=True, skip_zhist=True):
         ''''''
         self.axes = {'ax1':None, 'ax1t':None, 'ax2':None, 'ax2t':None, 'ax4':None, 'ax4t':None}
-        if f_log_sfh:
+        # Create exactly one figure (an extra one used to be created and leaked when skip_zhist).
+        if skip_zhist:
+            if f_log_sfh:
+                self.axes['fig'] = plt.figure(figsize=(5.5,2.8))
+            else:
+                self.axes['fig'] = plt.figure(figsize=(6.2,2.8))
+            self.axes['fig'].subplots_adjust(top=0.88, bottom=0.18, left=0.1, right=0.99, hspace=0.15, wspace=0.3)
+        elif f_log_sfh:
             self.axes['fig'] = plt.figure(figsize=(8,2.8))
             self.axes['fig'].subplots_adjust(top=0.88, bottom=0.18, left=0.07, right=0.99, hspace=0.15, wspace=0.3)
         else:
@@ -138,12 +169,6 @@ class PLOT(object):
             self.axes['fig'].subplots_adjust(top=0.88, bottom=0.18, left=0.1, right=0.99, hspace=0.15, wspace=0.3)
 
         if skip_zhist:
-            if f_log_sfh:
-                self.axes['fig'] = plt.figure(figsize=(5.5,2.8))
-                self.axes['fig'].subplots_adjust(top=0.88, bottom=0.18, left=0.1, right=0.99, hspace=0.15, wspace=0.3)
-            else:
-                self.axes['fig'] = plt.figure(figsize=(6.2,2.8))
-                self.axes['fig'].subplots_adjust(top=0.88, bottom=0.18, left=0.1, right=0.99, hspace=0.15, wspace=0.3)
             self.axes['ax1'] = self.axes['fig'].add_subplot(121)
             self.axes['ax2'] = self.axes['fig'].add_subplot(122)
         else:
@@ -405,7 +430,7 @@ class PLOT(object):
         self.open_result_file()
 
         file = self.mb.DIR_OUT + 'gsf_params_' + self.mb.ID + '.fits'
-        hdul = fits.open(file) # open a FITS file
+        hdul = _read_fits(file)
 
         Asum = 0
         A50 = np.arange(len(age), dtype=float)
@@ -430,7 +455,7 @@ class PLOT(object):
             data = loadcpkl(os.path.join(samplepath+'/'+pfile))
         else:
             pfile = 'gsf_chain_' + ID + '.asdf'
-            data = asdf.open(os.path.join(samplepath+'/'+pfile))
+            data = _read_asdf_tree(os.path.join(samplepath+'/'+pfile))
 
         try:
             if use_pickl:
@@ -791,10 +816,7 @@ class PLOT(object):
             return self.axes['fig']
 
         self.axes['fig'].clear()
-        plt.close()
-
-        if return_figure:
-            return tree_sfh, self.axes['fig']
+        plt.close(self.axes['fig'])
 
         return tree_sfh
     
@@ -826,7 +848,7 @@ class PLOT(object):
         self.open_result_file()
 
         file = self.mb.DIR_OUT + 'gsf_params_' + self.mb.ID + '.fits'
-        hdul = fits.open(file) # open a FITS file
+        hdul = _read_fits(file)
         Asum = 0
         A50 = np.arange(len(self.mb.age), dtype=float)
         for aa in range(len(A50)):
@@ -883,7 +905,7 @@ class PLOT(object):
 
         # ASDF;
         af = self.mb.af 
-        af0 = asdf.open(self.mb.DIR_TMP + 'spec_all.asdf')
+        af0 = _read_asdf_tree(self.mb.DIR_TMP + 'spec_all.asdf')
         sedpar = af['ML'] # For M/L
         sedpar0 = af0['ML'] # For mass loss frac.
 
@@ -949,9 +971,9 @@ class PLOT(object):
                     if len(ySF_each[aa,:,mm][con_sfr])>0:
                         SFRs_SED[mm,t] += np.nanmean(ySF_each[aa,:,mm][con_sfr])
 
-            # Devide;
-            TAmc[aa,mm] /= _AA_sum
-            TMmc[aa,mm] /= _AM_sum
+            # Devide; normalise every component, not only the last one.
+            TAmc[:,mm] /= _AA_sum
+            TMmc[:,mm] /= _AM_sum
 
             # 
             Av[mm] = Av_tmp
@@ -1000,7 +1022,7 @@ class PLOT(object):
 
         for aa in range(self.mb.npeak):
             self.axes['ax1'].plot(xSFp[:,1], np.log10(ySFp_each[aa,:,1]), linestyle='-', color=self.col[aa], alpha=1., zorder=-1, lw=0.5)
-            self.axes['ax2'].plot(xSFp[:,1], np.log10(ySFp_each[aa,:,1]), linestyle='-', color=self.col[aa], alpha=1., zorder=-1, lw=0.5)
+            self.axes['ax2'].plot(xSFp[:,1], np.log10(yMSp_each[aa,:,1]), linestyle='-', color=self.col[aa], alpha=1., zorder=-1, lw=0.5)
 
         self.axes['ax1'].plot(xSFp[:,1], np.log10(ySFp[:,1]), linestyle='-', color='k', alpha=1., zorder=-1, lw=0.5)
         self.axes['ax2'].plot(xSFp[:,1], np.log10(yMSp[:,1]), linestyle='-', color='k', alpha=1., zorder=-1, lw=0.5)
@@ -1075,8 +1097,10 @@ class PLOT(object):
         # self.TLW = TTp[0,:]
         # self.TMW = TTp[0,:]
         # self.TAU = TCp[0,:]
-        self.TC = TAmc[:,:] # Age
-        self.TL = TAmc[:,:] # Age
+        # Weighted ages summed over components (TAmc is A-weighted, TMmc mass-weighted, both normalised above).
+        # With NPEAK=1 both equal the age of the single component.
+        self.TC = np.sum(TMmc, axis=0, keepdims=True) # Mass-weighted age
+        self.TL = np.sum(TAmc, axis=0, keepdims=True) # Light-weighted age
         self.TAU = TTmc[:,:] # Tau
         self.SFRs_SED = SFRs_SED
         self.xSFp = xSFp
@@ -1117,10 +1141,7 @@ class PLOT(object):
             return self.axes['fig']
 
         self.axes['fig'].clear()
-        plt.close()
-
-        if return_figure:
-            return tree_sfh, self.axes['fig']
+        plt.close(self.axes['fig'])
 
         return tree_sfh
     
@@ -1128,7 +1149,7 @@ class PLOT(object):
     def open_result_file(self):
         ''''''
         file = self.mb.DIR_OUT + 'gsf_params_' + self.mb.ID + '.fits'
-        hdul = fits.open(file) # open a FITS file
+        hdul = _read_fits(file)
         try:
             self.zbes = hdul[0].header['zmc']
         except:
@@ -1153,7 +1174,7 @@ class PLOT(object):
             esp  = fds[:,3]
 
             consp = (nrs<10000) & (lams/(1.+self.zbes)>3600) & (lams/(1.+self.zbes)<4200)
-            if len((fsp/esp)[consp]>10):
+            if np.sum(consp) > 10:
                 self.SN = np.median((fsp/esp)[consp])
             else:
                 self.SN = 1
@@ -1224,12 +1245,19 @@ class PLOT(object):
         prihdu = fits.PrimaryHDU(header=prihdr)
 
         # For SFH plot;
+        # The SFR/Mstel arrays are given on the age bins, or on the fine lookback-time grid (xSFp) for tau models.
+        if taumodel:
+            time, time_l, time_u = self.xSFp[:,1], self.xSFp[:,0], self.xSFp[:,2]
+        else:
+            time = self.mb.age[:]
+            time_l = self.mb.age[:]-self.delTl[:]/1e9
+            time_u = self.mb.age[:]+self.delTu[:]/1e9
         col02 = []
-        col50 = fits.Column(name='time', format='E', unit='Gyr', array=self.mb.age[:])
+        col50 = fits.Column(name='time', format='E', unit='Gyr', array=time)
         col02.append(col50)
-        col50 = fits.Column(name='time_l', format='E', unit='Gyr', array=self.mb.age[:]-self.delTl[:]/1e9)
+        col50 = fits.Column(name='time_l', format='E', unit='Gyr', array=time_l)
         col02.append(col50)
-        col50 = fits.Column(name='time_u', format='E', unit='Gyr', array=self.mb.age[:]+self.delTl[:]/1e9)
+        col50 = fits.Column(name='time_u', format='E', unit='Gyr', array=time_u)
         col02.append(col50)
         col50 = fits.Column(name='SFR16', format='E', unit='logMsun/yr', array=self.SFp[:,0])
         col02.append(col50)
@@ -1243,12 +1271,14 @@ class PLOT(object):
         col02.append(col50)
         col50 = fits.Column(name='Mstel84', format='E', unit='logMsun', array=self.ACp[:,2])
         col02.append(col50)
-        col50 = fits.Column(name='Z16', format='E', unit='logZsun', array=self.ZCp[:,0])
-        col02.append(col50)
-        col50 = fits.Column(name='Z50', format='E', unit='logZsun', array=self.ZCp[:,1])
-        col02.append(col50)
-        col50 = fits.Column(name='Z84', format='E', unit='logZsun', array=self.ZCp[:,2])
-        col02.append(col50)
+        if not taumodel:
+            # For tau models Z is per component (not per time step); it is kept in the header and the ASDF file.
+            col50 = fits.Column(name='Z16', format='E', unit='logZsun', array=self.ZCp[:,0])
+            col02.append(col50)
+            col50 = fits.Column(name='Z50', format='E', unit='logZsun', array=self.ZCp[:,1])
+            col02.append(col50)
+            col50 = fits.Column(name='Z84', format='E', unit='logZsun', array=self.ZCp[:,2])
+            col02.append(col50)
         
         colms = fits.ColDefs(col02)
         dathdu = fits.BinTableHDU.from_columns(colms)
@@ -1277,18 +1307,18 @@ class PLOT(object):
 
         # Mask values when age>age_uni;
         if not taumodel:
-            arrays = [self.SFp[:,0],self.SFp[:,1],self.SFp[:,2],self.ACp[:,0],self.ACp[:,1],self.ACp[:,2], self.ZCp[:,0],self.ZCp[:,1],self.ZCp[:,2]]
-            for arr in arrays:
-                arr = np.nan
+            mask_age = self.mb.age > self.Tuni
+            for arr in [self.SFp, self.ACp, self.ZCp]:
+                arr[mask_age,:] = np.nan
         else:
             mask_age = self.xSFp[:,1] > self.Tuni
             arrays = [self.SFp[:,0],self.SFp[:,1],self.SFp[:,2],self.ACp[:,0],self.ACp[:,1],self.ACp[:,2]]#
             for arr in arrays:
                 arr[mask_age] = np.nan
 
-        tree_sfh['sfh'].update({'time': self.mb.age * u.Gyr})
-        tree_sfh['sfh'].update({'time_l': (self.mb.age[:]-self.delTl[:]/1e9) * u.Gyr})
-        tree_sfh['sfh'].update({'time_u': (self.mb.age[:]+self.delTl[:]/1e9) * u.Gyr})
+        tree_sfh['sfh'].update({'time': time * u.Gyr})
+        tree_sfh['sfh'].update({'time_l': time_l * u.Gyr})
+        tree_sfh['sfh'].update({'time_u': time_u * u.Gyr})
         tree_sfh['sfh'].update({'SFR16': 10**self.SFp[:,0] * u.Msun / u.yr})
         tree_sfh['sfh'].update({'SFR50': 10**self.SFp[:,1] * u.Msun / u.yr})
         tree_sfh['sfh'].update({'SFR84': 10**self.SFp[:,2] * u.Msun / u.yr})
@@ -2072,7 +2102,7 @@ class PLOT(object):
         # Open result file
         ###########################
         file = MB.DIR_OUT + 'gsf_params_' + ID + '.fits'
-        hdul = fits.open(file)
+        hdul = _read_fits(file)
         self._hdul = hdul
         
         ndim_eff = hdul[0].header['NDIM']
@@ -2212,7 +2242,7 @@ class PLOT(object):
         # Get beta from obs;
         # Detection and rest-frame;
         beta_obs_percs,nbeta_obs = self.get_uvbeta_obs(zp50, lam_b=lam_b, lam_r=lam_r, snlim=SNlim, d_scale=d_scale, percs=percs)
-        MB.meta_sed.update({'lam_uvbeta_b': 'lam_b', 'lam_uvbeta_r': 'lam_r'})
+        MB.meta_sed.update({'lam_uvbeta_b': lam_b, 'lam_uvbeta_r': lam_r})
 
         # For any data removed fron fit (i.e. IRAC excess):
         f_exclude = self.plot_flux_excess(d_scale)
@@ -2544,16 +2574,16 @@ class PLOT(object):
                 flux_dust_tmp = fint(x1_tot)
                 # flux_dust_tmp = np.interp(x1_tot,x1_dust,model_dust)
 
-                fint = interpolate.interp1d(xx_tmp,fm_tmp, kind='nearest', fill_value="extrapolate")
+                fint = interpolate.interp1d(xm_tmp,fm_tmp, kind='nearest', fill_value="extrapolate")
                 flux_stel_tmp = fint(x1_tot)
                 model_tot = flux_stel_tmp + flux_dust_tmp
 
-                fint = interpolate.interp1d(xx_tmp,fm_tmp_nl, kind='nearest', fill_value="extrapolate")
+                fint = interpolate.interp1d(xm_tmp,fm_tmp_nl, kind='nearest', fill_value="extrapolate")
                 flux_stel_tmp = fint(x1_tot)
                 model_tot_nl = flux_stel_tmp + flux_dust_tmp
                 # model_tot_nl = np.interp(x1_tot,xx_tmp,fm_tmp_nl) + flux_dust_tmp
 
-                fint = interpolate.interp1d(xx_tmp,fm_tmp_noatn, kind='nearest', fill_value="extrapolate")
+                fint = interpolate.interp1d(xm_tmp,fm_tmp_noatn, kind='nearest', fill_value="extrapolate")
                 flux_stel_tmp = fint(x1_tot)
                 model_tot_noatn = flux_stel_tmp + flux_dust_tmp
                 # model_tot_noatn = np.interp(x1_tot,xx_tmp,fm_tmp_noatn) + flux_dust_tmp
@@ -2653,7 +2683,7 @@ class PLOT(object):
             return self.axes['fig']
 
         self.axes['fig'].clear()
-        plt.close()
+        plt.close(self.axes['fig'])
 
         # Clean;
         if clean_files:
@@ -2792,7 +2822,7 @@ class PLOT(object):
         # Open result file
         ###########################
         file = self.mb.DIR_OUT + 'gsf_params_' + self.mb.ID + '.fits'
-        hdul = fits.open(file) 
+        hdul = _read_fits(file) 
         self._hdul = hdul
         
         ndim_eff = hdul[0].header['NDIM']
@@ -3197,16 +3227,16 @@ class PLOT(object):
                 flux_dust_tmp = fint(x1_tot)
                 # flux_dust_tmp = np.interp(x1_tot,x1_dust,model_dust)
 
-                fint = interpolate.interp1d(xx_tmp,fm_tmp, kind='nearest', fill_value="extrapolate")
+                fint = interpolate.interp1d(xm_tmp,fm_tmp, kind='nearest', fill_value="extrapolate")
                 flux_stel_tmp = fint(x1_tot)
                 model_tot = flux_stel_tmp + flux_dust_tmp
 
-                fint = interpolate.interp1d(xx_tmp,fm_tmp_nl, kind='nearest', fill_value="extrapolate")
+                fint = interpolate.interp1d(xm_tmp,fm_tmp_nl, kind='nearest', fill_value="extrapolate")
                 flux_stel_tmp = fint(x1_tot)
                 model_tot_nl = flux_stel_tmp + flux_dust_tmp
                 # model_tot_nl = np.interp(x1_tot,xx_tmp,fm_tmp_nl) + flux_dust_tmp
 
-                fint = interpolate.interp1d(xx_tmp,fm_tmp_noatn, kind='nearest', fill_value="extrapolate")
+                fint = interpolate.interp1d(xm_tmp,fm_tmp_noatn, kind='nearest', fill_value="extrapolate")
                 flux_stel_tmp = fint(x1_tot)
                 model_tot_noatn = flux_stel_tmp + flux_dust_tmp
                 # model_tot_noatn = np.interp(x1_tot,xx_tmp,fm_tmp_noatn) + flux_dust_tmp
@@ -3288,7 +3318,7 @@ class PLOT(object):
             return self.axes['fig']
 
         self.axes['fig'].clear()
-        plt.close()
+        plt.close(self.axes['fig'])
 
         # Clean;
         if clean_files:
@@ -3303,6 +3333,13 @@ class PLOT(object):
         #######################################
         # D.Kelson like Box for BB photometry
         #######################################
+        # Arrow length for upper limits; set here so that it is defined in both modes.
+        conbb_hs = (fybb/eybb>SNlim)
+        if len(fybb[conbb_hs]):
+            leng = np.nanmax(fybb[conbb_hs] * c / np.square(xbb[conbb_hs]) /d_scale) * 0.05 #0.2
+        else:
+            leng = None
+
         if f_bbbox:
             for ii in range(len(xbb)):
                 if eybb[ii]<100 and fybb[ii]/eybb[ii]>1:
@@ -3320,7 +3357,6 @@ class PLOT(object):
                     self.axes['ax1'].plot(xx, yy, color='k', linestyle='-', linewidth=0.5, zorder=3)
         else: # Normal BB plot;
             # Detection;
-            conbb_hs = (fybb/eybb>SNlim)
             self.axes['ax1'].errorbar(xbb[conbb_hs], fybb[conbb_hs] * c / np.square(xbb[conbb_hs]) /d_scale, \
             yerr=eybb[conbb_hs]*c/np.square(xbb[conbb_hs])/d_scale, color='k', linestyle='', linewidth=0.5, zorder=4)
             self.axes['ax1'].plot(xbb[conbb_hs], fybb[conbb_hs] * c / np.square(xbb[conbb_hs]) /d_scale, \
@@ -3333,10 +3369,6 @@ class PLOT(object):
                 NR_ex = []
 
             # Upperlim;
-            if len(fybb[conbb_hs]):
-                leng = np.nanmax(fybb[conbb_hs] * c / np.square(xbb[conbb_hs]) /d_scale) * 0.05 #0.2
-            else:
-                leng = None
             conebb_ls = (fybb/eybb<=SNlim) & (eybb>0)
             
             for ii in range(len(xbb)):
@@ -3482,7 +3514,7 @@ class PLOT(object):
             data = loadcpkl(os.path.join(samplepath+'/'+pfile))
         else:
             pfile = 'gsf_chain_' + ID + '.asdf'
-            data = asdf.open(os.path.join(samplepath+'/'+pfile))
+            data = _read_asdf_tree(os.path.join(samplepath+'/'+pfile))
 
         try:
             ndim   = data['ndim']     # By default, use ndim and burnin values contained in the cpkl file, if present.
@@ -3503,7 +3535,6 @@ class PLOT(object):
 
     def show_chi2(self, hdul, ysump, wht3, ndim_eff, SNlim=3, f_chind=True, f_exclude=False):
         """ based on Sawick12 """
-        from scipy import special
         fy, ey, x = self.mb.dict['fy'], self.mb.dict['ey'], self.mb.dict['x']
         x_ex = self.mb.dict['x_ex']
 
@@ -3518,7 +3549,8 @@ class PLOT(object):
         except:
             ey_revised = ey
 
-        chi2 = sum((np.square(fy-ysump) / ey_revised)[conw])
+        resid = ((fy-ysump) / ey_revised)[conw]
+        chi2 = np.sum(resid**2)
 
         f_ex = np.zeros(len(fy), 'int')
         if f_exclude:
@@ -3529,16 +3561,13 @@ class PLOT(object):
         con_up = (ey>0) & (fy/ey<=SNlim) & (f_ex == 0)
         chi_nd = 0.0
         if f_chind:
-            x_erf = (ey_revised[con_up] - ysump[con_up]) / (np.sqrt(2) * ey_revised[con_up])
-            f_erf = special.erf(x_erf)
-            chi_nd = np.sum( np.log(np.sqrt(np.pi / 2) * ey_revised[con_up] * (1 + f_erf)) )
+            chi_nd = _chi_nondetection(ey_revised[con_up], ysump[con_up])
 
         # Number of degree;
         con_nod = (wht3>0) & (ey>0) #& (fy/ey>SNlim)
         nod = int(len(wht3[con_nod])-ndim_eff)
 
         # BIC
-        resid = (np.square(fy-ysump) / ey_revised)[conw]
         from astropy.stats.info_theory import bayesian_info_criterion
         from astropy.stats import akaike_info_criterion
         if f_chind and len(fy[con_up])>0:
@@ -3724,13 +3753,13 @@ class PLOT(object):
         gsf_dict['primary_params'] = {}
 
         # a single ASDF;
-        tree_shf = asdf.open(os.path.join(self.mb.DIR_OUT, 'gsf_sfh_%s.asdf'%(self.mb.ID)))
+        tree_shf = _read_asdf_tree(os.path.join(self.mb.DIR_OUT, 'gsf_sfh_%s.asdf'%(self.mb.ID)))
         gsf_dict['sfh'] = {}
         gsf_dict = PLOT.modify_keys_sed(tree_shf, 'sfh', gsf_dict=gsf_dict)
         tsets_SFR = tree_shf['header']['tsets_SFR'].split(',')
         tsets_SFR = [float(s) for s in tsets_SFR]
 
-        tree_sed = asdf.open(os.path.join(self.mb.DIR_OUT, 'gsf_spec_%s.asdf'%(self.mb.ID)))
+        tree_sed = _read_asdf_tree(os.path.join(self.mb.DIR_OUT, 'gsf_spec_%s.asdf'%(self.mb.ID)))
         gsf_dict['sed'] = {}
 
         lbls_sed_skip = ['header']
@@ -3769,10 +3798,10 @@ class PLOT(object):
 
     def _clean_files(self):
         ''''''
-        os.system('rm %s'%(self.mb.DIR_OUT + 'gsf_spec_%s.fits'%(self.mb.ID)))
-        os.system('rm %s'%(self.mb.DIR_OUT + 'gsf_spec_%s.asdf'%(self.mb.ID)))
-        os.system('rm %s'%(self.mb.DIR_OUT + 'SFH_%s.fits'%(self.mb.ID)))
-        os.system('rm %s'%(self.mb.DIR_OUT + 'gsf_sfh_%s.asdf'%(self.mb.ID)))
+        for name in ['gsf_spec_%s.fits', 'gsf_spec_%s.asdf', 'SFH_%s.fits', 'gsf_sfh_%s.asdf']:
+            file = self.mb.DIR_OUT + name%(self.mb.ID)
+            if os.path.exists(file):
+                os.remove(file)
         return
 
 
@@ -3854,7 +3883,7 @@ class PLOT(object):
         else:
             scl_yaxis = 0.1
 
-        if not ymax == None:
+        if ymax is not None:
             self.axes['ax1'].set_ylim(-ymax*scl_yaxis,ymax)
 
         self.axes['ax1'].set_xticks(xticks)
@@ -3868,7 +3897,8 @@ class PLOT(object):
 
         # Filters
         ind_remove = np.where((wht3<=0) | (self.mb.dict['ey']<=0))[0]
-        if f_plot_filter:
+        # Filter curves are scaled by ymax, which is None without photometry.
+        if f_plot_filter and ymax is not None:
             _ = self.plot_filter(ymax, scl=scl_yaxis, ind_remove=ind_remove)
 
         xx = np.arange(100,400000)

@@ -300,10 +300,22 @@ class Mainbody(GsfBase):
             self.logger.warning('`ZGAL` is deprecated; use `ZMC` instead.')
             inputs['ZMC'] = inputs['ZGAL']
 
-        if zman != None:
+        if zman is not None:
             self.zgal = zman
             self.zmcmin = zman_min
             self.zmcmax = zman_max
+            if self.zmcmin is None or self.zmcmax is None:
+                # Fall back on the input file (ZMCMIN/ZMCMAX), or zman pm 1.
+                try:
+                    zmcmin_inp = float(inputs['ZMCMIN'])
+                    zmcmax_inp = float(inputs['ZMCMAX'])
+                except (KeyError, TypeError, ValueError):
+                    zmcmin_inp = self.zgal - 1
+                    zmcmax_inp = self.zgal + 1
+                if self.zmcmin is None:
+                    self.zmcmin = zmcmin_inp
+                if self.zmcmax is None:
+                    self.zmcmax = zmcmax_inp
         else:
             if 'ZMC' in inputs:
                 self.zgal = float(inputs['ZMC'])
@@ -501,11 +513,11 @@ class Mainbody(GsfBase):
                         self.logUMAX = -2.0
                     try:
                         self.DELlogU = float(inputs['DELlogU'])
-                        if self.DELlogU<0.1:
-                            print_err('`DELlogU` cannot have value smaller than 0.1. Exiting.')
-                            sys.exit()
-                    except:
+                    except (KeyError, TypeError, ValueError):
                         self.DELlogU = 0.5
+                    if self.DELlogU<0.1:
+                        print_err('`DELlogU` cannot have value smaller than 0.1. Exiting.')
+                        sys.exit()
 
                     self.logUs = np.arange(self.logUMIN, self.logUMAX, self.DELlogU)
                     self.nlogU = len(self.logUs)
@@ -951,18 +963,18 @@ class Mainbody(GsfBase):
             dDT = float(inputs['DELTDUST'])
             try:
                 self.TDUSTFIX = float(inputs['TDUSTFIX'])
-                if self.TDUSTFIX < DT0 or self.TDUSTFIX > DT1:
-                    print('TDUSTFIX is set out of the range. Exiting.')
-                    sys.exit()
-            except:
+            except (KeyError, TypeError, ValueError):
                 self.TDUSTFIX = None
+            if self.TDUSTFIX is not None and (self.TDUSTFIX < DT0 or self.TDUSTFIX > DT1):
+                print_err('TDUSTFIX is set out of the range. Exiting.')
+                sys.exit()
 
             if DT0 == DT1:
-                self.Temp = [DT0]
+                self.Temp = np.asarray([DT0])
             else:
                 self.Temp = np.arange(DT0,DT1,dDT)
 
-            if not self.TDUSTFIX == None:
+            if self.TDUSTFIX is not None:
                 self.NTDUST = np.argmin(np.abs(self.Temp-self.TDUSTFIX))
             else:
                 self.NTDUST = None
@@ -979,7 +991,7 @@ class Mainbody(GsfBase):
                 self.dust_numax = 3
                 self.dust_nmodel = 9
             self.logger.info('FIR fit is on.')
-        except:
+        except (KeyError, TypeError, ValueError):
             self.Temp = []
             self.f_dust = False
             pass
@@ -1090,13 +1102,16 @@ class Mainbody(GsfBase):
         ##############
         NR, x, fy00, ey00 = self.data['spec_obs']['NR'], self.data['spec_obs']['x'], self.data['spec_obs']['fy'], self.data['spec_obs']['ey']
         data_len = self.data['meta']['data_len']
-        con_spec = (NR<10000)
+        con_spec = (NR<self.NRbb_lim)
         if len(NR[con_spec])>0:
             self.has_spectrum = True
         else:
             self.has_spectrum = False
 
-        Cs = [Cz0, Cz1, Cz2]
+        # Normalization of each spectrum; only the first three (CZ0-CZ2) are free, others are fixed at 1.
+        Cs = [Cz0, Cz1, Cz2] + [1.0] * max(0, len(data_len) - 3)
+        if len(data_len) > 3:
+            self.logger.warning('%d spectra are given; only the first three are rescaled by CZ0-CZ2.'%len(data_len))
         xx02 = []
         fy02 = []
         ey02 = []
@@ -1982,11 +1997,12 @@ class Mainbody(GsfBase):
                     delpar = (out.params[key].max-out.params[key].min) * amp/2.
                     # or not,
                     # delpar = 0
-                    if np.random.uniform(0,1) > (1. - 1./self.ndim):        
-                        pos[ii,aa] = np.random.uniform(out.params[key].value-delpar, out.params[key].value+delpar)
-                    else:
-                        if pos[ii,aa]<out.params[key].min or pos[ii,aa]>out.params[key].max:
-                            pos[ii,aa] = np.random.uniform(out.params[key].value-delpar, out.params[key].value+delpar)
+                    # Perturb every parameter (within its bounds), so that walkers are linearly independent;
+                    # perturbing only some left many walkers identical, which emcee rejects.
+                    if delpar > 0:
+                        plow = max(out.params[key].value-delpar, out.params[key].min)
+                        pupp = min(out.params[key].value+delpar, out.params[key].max)
+                        pos[ii,aa] = np.random.uniform(plow, pupp)
 
                     aa += 1
         return pos
@@ -2069,7 +2085,7 @@ class Mainbody(GsfBase):
             os.mkdir(self.DIR_TMP)
 
         # Initial Z:
-        if Zini == None:
+        if Zini is None:
             Zini = self.Zall
 
         # Uplim;
@@ -2160,6 +2176,13 @@ class Mainbody(GsfBase):
             # self.logger.info('Starting sampling')
             start_mc = timeit.default_timer()
 
+            # Number of free parameters, from the parameters themselves (ndim is otherwise
+            # updated incrementally and can drift, e.g. after quick_fit or repeated calls).
+            ndim_vary = int(np.sum([out.params[key].vary for key in out.params]))
+            if ndim_vary != self.ndim:
+                self.logger.info('Number of free parameters updated from %d to %d.'%(self.ndim, ndim_vary))
+                self.ndim = ndim_vary
+
             # MCMC;
             if self.f_mcmc or self.f_zeus:
                 if self.nwalk < 2 * self.ndim:
@@ -2234,7 +2257,8 @@ class Mainbody(GsfBase):
                 if check_converge:
                     # Check convergence every number;
                     nevery = int(self.nmc/10)
-                    nconverge = 10.
+                    # Relative change in tau allowed between checks (emcee's documented criterion).
+                    nconverge = 0.01
                     if nevery < 1000:
                         nevery = 1000
                     index = 0
@@ -2548,13 +2572,18 @@ class Mainbody(GsfBase):
         self.prepare_class()
 
         # Initial Z:
-        if Zini == None:
+        if Zini is None:
             Zini = self.Zall
 
-        # Temporarily disable zmc;
+        # Temporarily disable zmc; the original setting (F_ZMC) is restored on return.
+        fzmc_orig = self.fzmc
         self.fzmc = 0
-        out, chidef, Zbest = get_leastsq(self, Zini, self.fneld, self.age, self.fit_params, class_post.residual,\
-            self.dict['fy'], self.dict['ey'], self.dict['wht2'], self.ID, f_only_spec=f_only_spec)
+        try:
+            out, chidef, Zbest = get_leastsq(self, Zini, self.fneld, self.age, self.fit_params, class_post.residual,\
+                self.dict['fy'], self.dict['ey'], self.dict['wht2'], self.ID, f_only_spec=f_only_spec)
+        except BaseException:
+            self.fzmc = fzmc_orig
+            raise
 
         if f_get_templates:
             Av_tmp = out.params['AV0'].value
@@ -2569,10 +2598,10 @@ class Mainbody(GsfBase):
             if self.fzvis:
                 flag_z = self.fit_redshift(xm_tmp, fm_tmp, delzz=0.001, include_photometry=include_photometry, fzvis=self.fzvis)
 
-            self.fzmc = 1
+            self.fzmc = fzmc_orig
             return out, chidef, Zbest, xm_tmp, fm_tmp
         else:
-            self.fzmc = 1
+            self.fzmc = fzmc_orig
             return out, chidef, Zbest
 
 

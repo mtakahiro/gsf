@@ -297,10 +297,12 @@ def load_data(MB, ncolbb=10000):
             print('No spec data is registered.')
             pass
 
-    if ncolbb < np.sum(data_meta['data_len']):
-        MB.logger.info('ncolbb is updated')
-        ncolbb = np.sum(data_meta['data_len'])
-        MB.NRbb_lim = ncolbb
+    # Broadband rows are indexed from ncolbb on; it must exceed every spectral pixel index
+    # and match MB.NRbb_lim, which the fitting uses to tell broadband from spectra.
+    ncolbb_new = int(max(ncolbb, getattr(MB, 'NRbb_lim', ncolbb), np.sum(data_meta['data_len'])))
+    if ncolbb_new != ncolbb:
+        MB.logger.info('ncolbb is updated to %d'%ncolbb_new)
+    MB.NRbb_lim = ncolbb_new
     data_meta['data_len'] = np.asarray(data_meta['data_len'])
 
     #############################
@@ -602,6 +604,7 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
 
     # Data part;
     MB, data_meta = load_data(MB, ncolbb=ncolbb)
+    ncolbb = MB.NRbb_lim # may have been raised by load_data.
 
     # Main template part;
     if MB.SFH_FORM == -99:
@@ -617,14 +620,16 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
                     # age_univ= MB.cosmo.age(zbest).value
 
                     if zz == 0 and pp == 0:
+                        lm0_orig = spechdu['wavelength'][::nthin]
                         if delwave>0:
-                            lm0_orig = spechdu['wavelength'][::nthin]
                             lm0 = np.arange(lm0_orig.min(), lm0_orig.max(), delwave)
                         else:
-                            lm0 = spechdu['wavelength'][::nthin]
+                            lm0 = lm0_orig
+                        # con_wave selects the template pixels kept on lm0 (all of them, unless cut at lammax).
+                        con_wave = np.ones(len(lm0), dtype=bool)
                         if lammax is not None and not MB.f_dust:
                             con_wave = (lm0 * (zbest+1) < lammax)
-                            lm0 = lm0[con_wave]
+                        lm0 = lm0[con_wave]
 
                     spec_mul = np.zeros((Na, len(lm0)), dtype=float)
                     spec_mul_nu = np.zeros((Na, len(lm0)), dtype=float)
@@ -673,7 +678,7 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
                         if ss == 0 and pp == 0 and zz == 0:
                             # First file
                             nd1 = np.arange(0,len(data_meta['lm']),1)
-                            nd3 = np.arange(10000,10000+len(ltmpbb[ss,:]),1)
+                            nd3 = np.arange(ncolbb,ncolbb+len(ltmpbb[ss,:]),1)
                             nd_ap = np.append(nd1,nd3)
                             lm_ap = np.append(data_meta['lm'], ltmpbb[ss,:])
 
@@ -784,7 +789,8 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
                                         fint = interpolate.interp1d(lm0_orig, flux_agn_stp, kind='nearest', fill_value="extrapolate")
                                         spec_mul_agn[zz,uu,:] = fint(lm0)
                                     else:
-                                        spec_mul_agn[zz,uu,:] = flux_agn_stp[::nthin]
+                                        # lm0_orig is already thinned; select the same pixels as lm0.
+                                        spec_mul_agn[zz,uu,:] = flux_agn_stp[con_wave]
                                     
                                     con_agn = (spec_mul_agn[zz,uu,:]<0) | (lm0<wave_cut_agn)
                                     spec_mul_agn[zz,uu,:][con_agn] = 0
@@ -833,14 +839,16 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
 
             for tt in range(len(tau)): # tau
                 if zz == 0 and tt == 0:
+                    lm0_orig = spechdu['wavelength'][::nthin]
                     if delwave>0:
-                        lm0_orig = spechdu['wavelength'][::nthin]
                         lm0 = np.arange(lm0_orig.min(), lm0_orig.max(), delwave)
                     else:
-                        lm0 = spechdu['wavelength'][::nthin]
-                    if not lammax == None and not MB.f_dust:
+                        lm0 = lm0_orig
+                    # con_wave selects the template pixels kept on lm0 (all of them, unless cut at lammax).
+                    con_wave = np.ones(len(lm0), dtype=bool)
+                    if lammax is not None and not MB.f_dust:
                         con_wave = (lm0 * (MB.zgal+1) < lammax)
-                        lm0 = lm0[con_wave]
+                    lm0 = lm0[con_wave]
                     wave = lm0
 
                 spec_mul = np.zeros((Na, len(lm0)), dtype=float)
@@ -881,7 +889,7 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
                     if ss == 0 and tt == 0 and zz == 0:
                         # First file
                         nd1    = np.arange(0,len(data_meta['lm']),1)
-                        nd3    = np.arange(10000,10000+len(ltmpbb[ss,:]),1)
+                        nd3    = np.arange(ncolbb,ncolbb+len(ltmpbb[ss,:]),1)
                         nd_ap  = np.append(nd1,nd3)
                         lm_ap  = np.append(data_meta['lm'], ltmpbb[ss,:])
 
@@ -1207,10 +1215,10 @@ def sim_spec(lmin, fin, sn):
     for ii in range(len(lmin)):
         if fin[ii]>0 and sn[ii]>0:
             erand[ii] = fin[ii]/sn[ii]
-            frand[ii] = np.random.normal(fin[ii],erand[ii],1)
+            frand[ii] = np.random.normal(fin[ii],erand[ii])
         else:
             erand[ii] = 1e10
-            frand[ii] = np.random.normal(fin[ii],erand[ii],1)
+            frand[ii] = np.random.normal(fin[ii],erand[ii])
     return frand, erand
 
 
