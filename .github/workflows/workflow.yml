@@ -1,11 +1,12 @@
 name: Upload Python Package to PyPI
 
-# Manual only for now: the name `gsf` on PyPI belongs to another project, so
-# uploads fail until the package has its own PyPI name and trusted publisher.
-# To publish on each release again, add back:
-#   release:
-#     types: [created]
+# Publishes to PyPI as `gsf-sed` (the name `gsf` there belongs to another project) when a GitHub release is
+# published, or by hand (Actions > Run workflow; pick the release tag, so that the version is the release's).
+# Needs a trusted publisher on PyPI for project gsf-sed: repository mtakahiro/gsf, workflow workflow.yml,
+# environment pypi.
 on:
+  release:
+    types: [published]
   workflow_dispatch:
 
 jobs:
@@ -14,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/${{ github.event.repository.name }}
+      url: https://pypi.org/p/gsf-sed
     permissions:
       id-token: write # IMPORTANT: this permission is mandatory for trusted publishing
 

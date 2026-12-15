@@ -12,7 +12,8 @@ try:
 except ImportError:  # e.g. running from a source tree that was never built/installed
     try:
         from importlib.metadata import version as _dist_version
-        __version__ = _dist_version("gsf") or "unknown"  # None with stale/broken build metadata
+        # The distribution is `gsf-sed` on PyPI (the name `gsf` belongs to another project); the import name is `gsf`.
+        __version__ = _dist_version("gsf-sed") or "unknown"  # None with stale/broken build metadata
     except Exception:
         __version__ = "unknown"
 

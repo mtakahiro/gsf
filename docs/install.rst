@@ -17,7 +17,15 @@ automatically by pip. A new environment is recommended:
 
 Installing gsf
 --------------
-Install gsf from the repository:
+gsf is on PyPI as ``gsf-sed``; it is imported as ``gsf``:
+
+.. code-block:: bash
+
+    pip install gsf-sed
+
+The package named ``gsf`` on PyPI is an unrelated project; do not ``pip install gsf``.
+
+To work on the code (or run the tests), install it from the repository:
 
 .. code-block:: bash
 
@@ -25,10 +33,8 @@ Install gsf from the repository:
     cd gsf
     pip install -e ".[test]"
 
-gsf is not on PyPI. The package named ``gsf`` on PyPI is an unrelated project; do not ``pip install gsf``.
-
-Optional extras: ``pip install -e ".[nested]"`` for nested sampling (dynesty), and ``pip install -e ".[docs]"``
-to build this documentation.
+Optional extras: ``nested`` for nested sampling (dynesty; ``pip install "gsf-sed[nested]"``), and ``docs`` to
+build this documentation (``pip install -e ".[docs]"``).
 
 
 FSPS data files

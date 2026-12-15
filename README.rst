@@ -39,15 +39,20 @@ Features
 Installation
 ============
 
-gsf needs Python 3.13 or newer. Install it from this repository:
+gsf needs Python 3.13 or newer. It is on PyPI as ``gsf-sed`` (the name ``gsf`` there belongs to an unrelated
+project, so do not ``pip install gsf``); the package is imported as ``gsf``:
+
+.. code-block:: bash
+
+    pip install gsf-sed
+
+To work on the code, install it from this repository instead:
 
 .. code-block:: bash
 
     git clone https://github.com/mtakahiro/gsf.git
     cd gsf
     pip install -e .
-
-(gsf is not on PyPI: the package named ``gsf`` there is an unrelated project, so do not ``pip install gsf``.)
 
 python-fsps also needs the `FSPS <https://github.com/cconroy20/fsps>`__ data files. Download them and point
 ``SPS_HOME`` to them:
@@ -57,8 +62,8 @@ python-fsps also needs the `FSPS <https://github.com/cconroy20/fsps>`__ data fil
     git clone https://github.com/cconroy20/fsps.git /path/to/fsps
     export SPS_HOME=/path/to/fsps/
 
-Optional extras: ``pip install -e ".[nested]"`` for nested sampling, and ``pip install -e ".[test]"`` to run the
-tests with ``python -m pytest gsf/tests``.
+Optional extras: ``pip install "gsf-sed[nested]"`` (or ``pip install -e ".[nested]"`` in the repository) for nested
+sampling, and ``pip install -e ".[test]"`` to run the tests with ``python -m pytest gsf/tests``.
 
 
 Quick start
