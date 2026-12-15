@@ -1,0 +1,35 @@
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.13"]
+    env:
+      # The unit tests do not need the FSPS data files, but python-fsps
+      # requires SPS_HOME to be set when it is imported.
+      SPS_HOME: ${{ github.workspace }}/.sps_home
+      GSF: ${{ github.workspace }}
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # setuptools_scm needs the tags to build a version
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: |
+          mkdir -p "$SPS_HOME"
+          python -m pip install --upgrade pip
+          pip install ".[test]"
+      - name: Run tests
+        run: python -m pytest -q gsf/tests

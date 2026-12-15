@@ -1,7 +1,6 @@
 import sys
 from gsf import gsf
 import argparse
-import fsps
 
 def test_fitting(monkeypatch):
     parfile = 'gds_43114.input'
