@@ -42,6 +42,9 @@ Python 3.13 / NumPy 2.x support, bug fixes, and speed-ups.
 - `write_param` wrote the nebular posterior (`Aneb`, `logU`) into the AGN columns (`Aagn`, `AGNTAU`).
 - A user-supplied `DELAGNTAU` was ignored (replaced by 1.0).
 - `NORDER_SFH_PRIOR` in the input file had no effect (the SFH prior was enabled only through `run_gsf_all`).
+- Likelihood: photometric non-detections with positive flux were counted twice, as detections and as
+  upper limits; they now enter only the upper-limit term (when `USE_UPLIM` is 1). This changes results for
+  faint sources.
 - `FNELD 0`/`2` (Powell/leastsq) were read as strings and silently ran Nelder-Mead.
 - `F_MDYN 1` (not implemented) crashed during sampling; it is now ignored with a warning.
 - `CAT_BB_IND` and `EAZY_PZ` are now recognized input keywords (no spurious warning).

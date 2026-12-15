@@ -177,11 +177,14 @@ class Post_nested:
         '''
         resid, model = self.residual_nest(pars, fy, ey, wht, f_fir, out=True)
         f = self._get_f(self.params)
-        con_res = (model>=0) & (wht>0) & (fy>0) & (ey>0) # Instead of model>0; model>=0 is for Lyman limit where flux=0. This already exclude upper limit.
+        con_up = (ey>0) & (fy/ey<=SNlim)
+        con_res = (model>=0) & (wht>0) & (fy>0) & (ey>0) # Instead of model>0; model>=0 is for Lyman limit where flux=0.
+        if f_chind:
+            # Non-detections enter only through the upper-limit term below, not also as detections.
+            con_res &= ~con_up
         sig_con = np.sqrt(1./wht[con_res]+f**2*model[con_res]**2) # To avoid error message.
         chi_nd = 0.0
 
-        con_up = (ey>0) & (fy/ey<=SNlim)
         if f_chind and len(fy[con_up])>0:
             x_erf = (ey[con_up]/SNlim - model[con_up]) / (np.sqrt(2) * ey[con_up]/SNlim)
             f_erf = special.erf(x_erf)
@@ -208,11 +211,14 @@ class Post_nested:
         f = self._get_f(vals)
 
         resid, model = self.residual(pars, fy, ey, wht, f_fir, out=True)
-        con_res = (model>=0) & (wht>0) & (fy>0) & (ey>0) # Instead of model>0; model>=0 is for Lyman limit where flux=0. This already exclude upper limit.
+        con_up = (ey>0) & (fy/ey<=SNlim)
+        con_res = (model>=0) & (wht>0) & (fy>0) & (ey>0) # Instead of model>0; model>=0 is for Lyman limit where flux=0.
+        if f_chind:
+            # Non-detections enter only through the upper-limit term below, not also as detections.
+            con_res &= ~con_up
         sig_con = np.sqrt(1./wht[con_res]+f**2*model[con_res]**2) # To avoid error message.
         chi_nd = 0.0
 
-        con_up = (ey>0) & (fy/ey<=SNlim)
         if f_chind and len(fy[con_up])>0:
             x_erf = (ey[con_up]/SNlim - model[con_up]) / (np.sqrt(2) * ey[con_up]/SNlim)
             f_erf = special.erf(x_erf)

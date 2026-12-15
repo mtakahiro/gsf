@@ -40,9 +40,9 @@ if ``F_ERR`` is 1). The log likelihood is
 .. math::
     \ln \mathcal{L} = -0.5 \left[ \sum_{i} \left( \mathrm{resid}_i^2 + \ln (2 \pi \sigma_i^2) \right) - 2 \chi_\mathrm{nd} \right]
 
-where the sum runs over data points with positive flux and error, and :math:`\chi_\mathrm{nd}` adds the
-contribution from photometric non-detections (:math:`f/\sigma \le \mathrm{SNLIM}`; if ``USE_UPLIM`` is 1).
-Note that a non-detection with positive flux enters both terms.
+where the sum runs over detections (data points with positive flux and error), and :math:`\chi_\mathrm{nd}`
+adds the contribution from photometric non-detections (:math:`f/\sigma \le \mathrm{SNLIM}`), if ``USE_UPLIM`` is 1.
+Non-detections enter only this term. If ``USE_UPLIM`` is 0, they are treated as detections.
 
 .. math::
     \chi_\mathrm{nd} = \sum_{j} \ln \left( \sqrt{ \frac{\pi}{2}} \sigma_j
