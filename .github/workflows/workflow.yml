@@ -1,8 +1,12 @@
 name: Upload Python Package to PyPI
 
+# Manual only for now: the name `gsf` on PyPI belongs to another project, so
+# uploads fail until the package has its own PyPI name and trusted publisher.
+# To publish on each release again, add back:
+#   release:
+#     types: [created]
 on:
-  release:
-    types: [created]
+  workflow_dispatch:
 
 jobs:
   pypi-publish:
@@ -10,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: pypi.org{{ github.event.repository.name }}
+      url: https://pypi.org/p/${{ github.event.repository.name }}
     permissions:
       id-token: write # IMPORTANT: this permission is mandatory for trusted publishing
 

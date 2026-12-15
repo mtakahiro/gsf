@@ -6,10 +6,6 @@ gsf
    :target: https://github.com/mtakahiro/gsf/actions/workflows/tests.yml
    :alt: Tests
 
-.. image:: https://img.shields.io/pypi/v/gsf.svg
-   :target: https://pypi.org/project/gsf/
-   :alt: PyPI
-
 .. image:: https://img.shields.io/badge/license-MIT-blue.svg
    :target: https://github.com/mtakahiro/gsf/blob/master/LICENSE
    :alt: MIT license
@@ -43,11 +39,15 @@ Features
 Installation
 ============
 
-gsf needs Python 3.13 or newer.
+gsf needs Python 3.13 or newer. Install it from this repository:
 
 .. code-block:: bash
 
-    pip install gsf
+    git clone https://github.com/mtakahiro/gsf.git
+    cd gsf
+    pip install -e .
+
+(gsf is not on PyPI: the package named ``gsf`` there is an unrelated project, so do not ``pip install gsf``.)
 
 python-fsps also needs the `FSPS <https://github.com/cconroy20/fsps>`__ data files. Download them and point
 ``SPS_HOME`` to them:
@@ -57,16 +57,11 @@ python-fsps also needs the `FSPS <https://github.com/cconroy20/fsps>`__ data fil
     git clone https://github.com/cconroy20/fsps.git /path/to/fsps
     export SPS_HOME=/path/to/fsps/
 
-gsf reads filter curves from the ``config/`` directory of this repository. If you installed with pip, clone the
-repository as well and set ``GSF``:
+gsf finds its filter curves in the ``config/`` directory of the clone. If you move or install the package
+elsewhere, set ``GSF`` to the clone (``export GSF=/path/to/gsf/``).
 
-.. code-block:: bash
-
-    git clone https://github.com/mtakahiro/gsf.git
-    export GSF=/path/to/gsf/
-
-For development, install from the clone instead with ``pip install -e ".[test]"`` and run the tests with
-``python -m pytest gsf/tests``.
+Optional extras: ``pip install -e ".[nested]"`` for nested sampling, and ``pip install -e ".[test]"`` to run the
+tests with ``python -m pytest gsf/tests``.
 
 
 Quick start
@@ -76,7 +71,7 @@ Fit the example galaxy included in the repository:
 
 .. code-block:: bash
 
-    cd gsf/example
+    cd example
     python run_gsf.py gds_43114.input 0
 
 This makes the templates, runs the fit, and writes the results and figures to ``example/output/``.
