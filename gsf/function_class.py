@@ -120,30 +120,52 @@ class _ModelProjection():
         fac[np.asarray(nrd).astype(int)] = yyd
         return fac
 
+    def _dust_alam(self, lam_r, Av):
+        '''A_lambda (mag) at rest-frame wavelengths `lam_r` (input order), from the dust law of `apply_dust`.'''
+        n = len(lam_r)
+        idx = np.arange(n, dtype=float)
+        ones = np.ones(n, dtype=float)
+        dm = self.dust_model
+        if dm == 1:
+            out = dust_mw(lam_r, ones, Av, idx, f_Alam=True)
+        elif dm == 2:
+            out = dust_gen(lam_r, ones, Av, idx, Rv=4.05, gamma=-0.06, Eb=2.8, f_Alam=True)
+        elif dm == 3:
+            out = dust_smc(lam_r, ones, Av, idx, Rv=2.74, x0=4.6, gamma=1.00, f_Alam=True)
+        elif dm == 4:
+            out = dust_kc(lam_r, ones, Av, idx, Rv=4.05, gamma=-0.2, f_Alam=True)
+        else:
+            out = dust_calz(lam_r, ones, Av, idx, f_Alam=True)
+        alam = np.full(n, np.nan)
+        alam[np.asarray(out[2]).astype(int)] = np.broadcast_to(np.asarray(out[3], dtype=float), (len(out[2]),))
+        return alam
+
     def _dust_curve(self, lam_r):
         '''ln(attenuation) per unit Av on the grid `lam_r`, or None if the law is not of that form.
 
         All dust laws in gsf are A_lambda = Av * k(lambda), so the attenuation is exp(Av * c) with
-        c = ln(factor at Av=1). This is checked numerically once per grid; otherwise None is returned
-        and the law is evaluated directly. Cached per grid (a few grids are in use at a time).
+        c = -0.4 ln(10) A_lambda(Av=1); taken from A_lambda directly, so that it does not underflow where the
+        attenuation is extreme. The linearity in Av is checked once per grid; otherwise None is returned and
+        the law is evaluated directly. Cached per grid (a few grids are in use at a time).
         '''
         cache = self.__dict__.setdefault('_dust_cache', {})
         key = (_grid_key(lam_r), self.dust_model)
         hit = cache.get(key)
         if hit is not None:
-            return hit
-        f1 = self._dust_factor_direct(lam_r, 1.0)
-        curve = None
-        if np.all(np.isfinite(f1)) and np.all(f1 > 0):
-            c = np.log(f1)
+            return hit if hit is not False else None
+        curve = False
+        try:
+            a1 = self._dust_alam(lam_r, 1.0)
             av_test = 2.3
-            f2 = self._dust_factor_direct(lam_r, av_test)
-            if np.allclose(np.exp(av_test * c), f2, rtol=1e-12, atol=0):
-                curve = c
+            a2 = self._dust_alam(lam_r, av_test)
+            if np.all(np.isfinite(a1)) and np.allclose(av_test * a1, a2, rtol=1e-12, atol=0):
+                curve = -0.4 * np.log(10.) * a1
+        except Exception:
+            curve = False
         if len(cache) > 8:
             cache.clear()
         cache[key] = curve
-        return curve
+        return curve if curve is not False else None
 
     def _dust_factor(self, lam_r, Av):
         '''Dust attenuation factor at rest-frame wavelengths `lam_r`, in the input order.'''
@@ -591,6 +613,27 @@ class _ModelProjection():
                 return getattr(MB, name + '_all', None)
         return None
 
+    def _full_factor(self, lib, zmc, Av, xhi, f_apply_igm, f_apply_dust):
+        '''IGM x dust x distance factor, and observed wavelengths at `zmc`, for the full library `lib`.
+
+        The same for every template of a model (all ages share Av and zmc), so cached for the last few
+        combinations: the posterior SED, which calls get_template_single for each age, computes it once per
+        sample.
+        '''
+        zgal = float(self.MB.zgal)
+        key = (id(lib), lib.shape, zgal, float(zmc), float(Av), xhi, bool(f_apply_igm), bool(f_apply_dust))
+        cache = self.__dict__.setdefault('_full_factor_cache', {})
+        hit = cache.get(key)
+        if hit is not None and hit[0] is lib:
+            return hit[1], hit[2]
+        lam_r = lib[:,1] / (1. + zgal)
+        fac = self._attenuate(lam_r, np.ones(len(lam_r)), zmc, Av, xhi, f_apply_igm, f_apply_dust) * self._distance_factor(zmc)
+        xobs = lam_r * (1. + zmc)
+        if len(cache) > 8:
+            cache.clear()
+        cache[key] = (lib, fac, xobs)
+        return fac, xobs
+
     def _single(self, A00, Av, coln, zgal, lib, f_apply_dust, f_apply_igm, xhi):
         '''Shared part of get_template_single.'''
         nr = lib[:,0]
@@ -598,6 +641,12 @@ class _ModelProjection():
         yy = lib[:,coln]
         lib_full = self._full_lib(lib)
         f_lib_all = lib_full is None
+        if f_lib_all:
+            # Full-resolution spectrum: template x (IGM x dust x distance), the factor shared by all templates.
+            # The template is read from the contiguous copy of the columns (a strided column of a library
+            # with many templates is slow to read).
+            fac, xobs = self._full_factor(lib, zgal, Av, xhi, f_apply_igm, f_apply_dust)
+            return A00 * (_lib_columns(self, lib)[coln - 2] * fac), xobs
         full = None if f_lib_all else (lib_full[:,1], lib_full[:,coln])
         nr, yy, xx = self._project(nr, xx, yy, zgal, Av, xhi=xhi, f_apply_igm=f_apply_igm,
                                    f_apply_dust=f_apply_dust, lib_all=f_lib_all, full=full)

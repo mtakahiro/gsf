@@ -38,6 +38,14 @@ computed much faster:
 - On the bundled example (1000 steps, redshift free), a fit takes 29 s, compared with 199 s with v2.1.1 and
   36 s with v2.1.0. Per likelihood call at fixed redshift: 0.08 ms (v2.1.1: 4.4 ms; v2.1.0: 0.05 ms).
 - The initial fit prints one line per metallicity (chi2/nu and time), so a long grid no longer looks stalled.
+- Figures (step 3) are made 2-2.5x faster with less than half the memory, with the same results: the
+  IGM x dust factor is computed once per posterior sample instead of once per template; dust curves no longer
+  underflow (they are taken from A_lambda), which had made them be recomputed at every call; the per-age model
+  spectra of every sample (samples x wavelengths x ages; 1.5 GB for the example) are kept only for
+  `f_fancyplot`; percentiles are computed in one pass; the rest-frame quantities per sample (UV luminosity and
+  slope, UVJ) use only the wavelength range they need; the classic figures are no longer drawn to file when the
+  summary figures replace them; and the output file is read one section at a time.
+  Bundled example: 22 s and 2.8 GB to 10 s and 1.3 GB (30 s to 12 s with nebular emission).
 
 ### Command-line output
 - A run prints about twenty short lines: the gsf version, input file and target, one line per stage
