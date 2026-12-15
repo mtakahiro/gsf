@@ -424,13 +424,13 @@ class Func():
         if pp>=len(tau0):
             pp += -1
 
-        if logU != None:
+        if logU is not None:
             NU = len(self.MB.logUs)
             # Dust attenuation to nebulae
             Av *= EBVratio
             nlogU = np.argmin(np.abs(self.MB.logUs - logU))
             coln = int(2 + NZ*NU + nlogU)
-        elif AGNTAU != None:
+        elif AGNTAU is not None:
             NU = len(self.MB.AGNTAUs)
             nAGNTAU = np.argmin(np.abs(self.MB.AGNTAUs - AGNTAU))
             coln = int(2 + NZ*NU + nAGNTAU)
@@ -442,7 +442,7 @@ class Func():
         yy = lib[:,coln]
 
         if f_apply_igm:
-            if xhi == None:
+            if xhi is None:
                 xhi = self.MB.x_HI_input
             if xhi is not None:
                 x_HI_lin = 10**xhi
@@ -1000,13 +1000,13 @@ class Func_tau():
         '''
         NZ, NT, NA = self.MB.bfnc.Z2NZ(Z,tau,age)
 
-        if logU != None:
+        if logU is not None:
             NU = len(self.MB.logUs)
             # Dust attenuation to nebulae
             Av *= EBVratio
             nlogU = np.argmin(np.abs(self.MB.logUs - logU))
             coln = int(2 + NZ*NU + nlogU)
-        elif AGNTAU != None:
+        elif AGNTAU is not None:
             NU = len(self.MB.AGNTAUs)
             nAGNTAU = np.argmin(np.abs(self.MB.AGNTAUs - AGNTAU))
             coln = int(2 + NZ*NU + nAGNTAU)
@@ -1018,7 +1018,7 @@ class Func_tau():
         yy = lib[:,coln]
 
         if f_apply_igm:
-            if xhi == None:
+            if xhi is None:
                 xhi = self.MB.x_HI_input
             if xhi is not None:
                 x_HI_lin = 10**xhi
@@ -1172,7 +1172,7 @@ class Func_tau():
         yy = yy_s
 
         if f_apply_igm:
-            if xhi == None:
+            if xhi is None:
                 xhi = self.MB.x_HI_input
             if xhi is not None:
                 x_HI_lin = 10**xhi

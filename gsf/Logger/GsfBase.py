@@ -56,7 +56,8 @@ class GsfBase:
 
     def load_json(self, input_file):
 
-        roman_env = os.getenv("GSF")
+        # Fall back to the repository root (where `config/` lives), as gsf.fitting does.
+        roman_env = os.getenv("GSF", os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     
         with open(input_file, 'r') as f:
             listobject = json.load(f)

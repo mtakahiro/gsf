@@ -145,13 +145,14 @@ def get_line_flux(wl_obs, fl_obs, z_obs, ndata=10, delta_lam=15,
     return results
 
 
-def get_radius_from_Qh(nH, QH, logU, c=3e8):
+def get_radius_from_Qh(nH, QH, logU, c=3e10):
     '''
+    nH in cm^-3, QH in ph/s, c in cm/sec; returns the radius in cm.
     '''
     radius = np.sqrt(QH/(4*np.pi*c*nH)/10**logU)
     return radius
 
-def get_logU(nH, QH, radius=1e18, c=3e8):
+def get_logU(nH, QH, radius=1e18, c=3e10):
     '''
     QH : float
         in ph/s
@@ -333,13 +334,19 @@ def get_sed_plot(file, ax=None, unit='uJy', show_bb=True, show_obs=True,
         ymin, ymax = ax.get_ylim()
         ax.set_ylim(ymin, ymax)
 
-    fd = asdf.open(file)
-    # fd.info()
+    # Copy, so the caller's (or the default) dict is never modified.
+    kwargs_plt = dict(kwargs_plt)
+    with asdf.open(file) as fd:
+        ax = _plot_sed_asdf(fd, ax, unit, show_bb, show_obs, kwargs_plt, snlim, fs_leg, ylim_use_broad, show_flam)
+    return ax
 
+
+def _plot_sed_asdf(fd, ax, unit, show_bb, show_obs, kwargs_plt, snlim, fs_leg, ylim_use_broad, show_flam):
+    '''Draws the SED stored in an open gsf asdf file; see get_sed_plot.'''
     fd_model = fd['sed']['MODEL']
     fd_obs = fd['sed']['OBS']
 
-    if kwargs_plt['label'] == None:
+    if kwargs_plt.get('label') is None:
         kwargs_plt['label'] = '$z=%.2f (\\chi^2=%.2f)$'%(float(fd['sed']['REDSHIFT']),float(fd['sed']['CHI2']))
 
     if show_flam:
@@ -361,7 +368,7 @@ def get_sed_plot(file, ax=None, unit='uJy', show_bb=True, show_obs=True,
         fd_model_bb = fd_model['fnu_bb_50']
 
     if show_bb:
-        ax.scatter(fd_model['wave_bb'], fd_model_bb, edgecolor=kwargs_plt['color'], facecolor='None', marker='d', label='', s=50, zorder=kwargs_plt['zorder'])
+        ax.scatter(fd_model['wave_bb'], fd_model_bb, edgecolor=kwargs_plt.get('color', 'k'), facecolor='None', marker='d', label='', s=50, zorder=kwargs_plt.get('zorder', 2))
     if show_obs:
         con = (ed_obs_show>0) & (fd_obs_show/ed_obs_show>=snlim)
         ax.errorbar(fd_obs['wave_bb'][con], fd_obs_show[con], yerr=ed_obs_show[con], color='r', marker='None', label='', ls='None', zorder=3)
@@ -511,7 +518,8 @@ def get_ews(fd_gsf, z, wl_cont_b_b, wl_cont_b_r, wl_cont_r_b, wl_cont_r_r,
             fwhm_filt = fd_gsf['FILTER_RESPONSE'][ifilt]['fwhm']
 
             if flux_obs[con_obs][jj]>0:
-                ews[jj,ii] = flux_obs[con_obs][jj] * fwhm_filt / flux_model_cont_resamp[jj]
+                # EW from the flux excess over the continuum: (f_obs - f_cont) / f_cont * W_filter.
+                ews[jj,ii] = (flux_obs[con_obs][jj] - flux_model_cont_resamp[jj]) * fwhm_filt / flux_model_cont_resamp[jj]
             elif flux_obs[con_obs][jj]==0 and fluxerr_obs[con_obs][jj]>0:
                 # e.g., when bb is specified as SKIPFILT;
                 ews[jj,ii] = fluxerr_obs[con_obs][jj] * fwhm_filt / flux_model_cont_resamp[jj]
@@ -1027,7 +1035,7 @@ def SFH_del(t0, tau, A, tt=None, minsfr = 1e-10):
     SFH
     '''
     try:
-        if tt == None:
+        if tt is None:
             tt = np.arange(0.,10,0.1)
     except:
         pass
@@ -1042,7 +1050,7 @@ def SFH_dec(t0, tau, A, tt=None, minsfr = 1e-10):
     '''
     '''
     try:
-        if tt == None:
+        if tt is None:
             tt = np.arange(0.,10,0.1)
     except:
         pass
@@ -1057,7 +1065,7 @@ def SFH_cons(t0, tau, A, tt=None, minsfr = 1e-10):
     '''
     '''
     try:
-        if tt == None:
+        if tt is None:
             tt = np.arange(0.,10,0.1)
     except:
         pass
@@ -1901,10 +1909,11 @@ def filconv(band0, l0, f0, DIR, fw=False, f_regist=True, MB=None, has_unit=False
                 lcen[ii] = MB.lfil_lib['%s_lcen'%str(band0[ii])]
                 if fw:
                     fwhm = MB.filt_fwhm
-            except:
+            except (AttributeError, KeyError):
+                # Cache miss: load this band from file, but keep the bands already cached.
                 f_regist = True
-                lfil_lib = {}
-                ffil_lib = {}
+                lfil_lib = dict(getattr(MB, 'lfil_lib', {}))
+                ffil_lib = dict(getattr(MB, 'ffil_lib', {}))
                 
         if f_regist:
             fd = np.loadtxt(DIR + '%s.fil'%str(band0[ii]), comments='#')
@@ -1923,10 +1932,11 @@ def filconv(band0, l0, f0, DIR, fw=False, f_regist=True, MB=None, has_unit=False
             con = (l0>lmin) & (l0<lmax)
             delw = np.nanmin(np.diff(l0))
 
-            if delw == 0:
+            if not delw > 0:
                 delw = (lmax-lmin) / 100
 
-            if delw > np.nanmin(np.diff(ffil)):
+            # Resample the filter curve only when the spectrum is coarser than the filter grid.
+            if delw > np.nanmin(np.diff(lfil)):
                 lfil_new = np.arange(lmin,lmax,delw)
                 ffil = interp_nearest(lfil, ffil, lfil_new)
                 lfil = lfil_new

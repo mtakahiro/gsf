@@ -49,7 +49,7 @@ def get_nebular_spectrum_cloudy(file_sed_emi, wave, flux, norm=True):
     return flux_nebular_only, emline_luminosity
 
 
-def get_logU(nH, QH, radius=1e18, c=3e8):
+def get_logU(nH, QH, radius=1e18, c=3e10):
     '''
     radius : float
         in cm
@@ -90,8 +90,7 @@ def get_cloudy_nebular_file(lib_str, bin_str, imf, age_cloudy_str, logZ, dir_clo
         else:
             logqh_grd = fd_grid_emi['Q(H) %f L']
             iix = np.argmin(np.abs(loghden_grd-loghden) + np.abs((logqh_grd-logqh)) + np.abs((logz_grd-logZ)))
-            logU = get_logU(10**loghden_grd[iix], 10**logqh_grd[iix], radius=1e18, c=3e8)
-            logU = get_logU(10**2, 1e48, radius=1e18, c=3e8)
+            logU = get_logU(10**loghden_grd[iix], 10**logqh_grd[iix], radius=1e18)
             print(10**loghden_grd[iix], logqh_grd[iix], logU, logz_grd[iix], logZ)
     else:
         if logU is not None:
@@ -101,8 +100,7 @@ def get_cloudy_nebular_file(lib_str, bin_str, imf, age_cloudy_str, logZ, dir_clo
         else:
             logqh_grd = fd_grid_emi['Q(H) %f L']
             iix = np.argmin(np.abs(loghden_grd-loghden) + np.abs((logqh_grd-logqh)))
-            logU = get_logU(10**loghden_grd[iix], 10**logqh_grd[iix], radius=1e18, c=3e8)
-            # logU = get_logU(10**2, 1e48, radius=1e18, c=3e8)
+            logU = get_logU(10**loghden_grd[iix], 10**logqh_grd[iix], radius=1e18)
             print(10**loghden_grd[iix], logqh_grd[iix], logU)
 
     # print(index_grd[iix], logqh_grd[iix], loghden_grd[iix])

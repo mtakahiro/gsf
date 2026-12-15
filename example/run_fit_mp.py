@@ -12,13 +12,11 @@ import asdf
 
 # From gsf
 from gsf.fitting import Mainbody
-from gsf.maketmp_filt import maketemp,maketemp_tau
+from gsf.templates import make_templates
 from gsf.function_class import Func,Func_tau
 from gsf.basic_func import Basic,Basic_tau
 
-from gsf.maketmp_z0_tau import make_tmp_z0 as make_tmp_z0_tau
-from gsf.maketmp_z0 import make_tmp_z0
-from gsf.maketmp_z0 import make_tmp_z0_bpass
+from gsf.templates_z0 import make_templates_z0, make_templates_z0_tau, make_templates_z0_bpass
 
 import timeit
 start = timeit.default_timer()

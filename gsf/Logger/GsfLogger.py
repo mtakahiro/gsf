@@ -1,5 +1,6 @@
 """Created on: May 2, 2023
 Credit: Antonio Addis (IPAC)"""
+import os
 import sys
 import logging
 from pathlib import Path
@@ -64,20 +65,21 @@ class GsfLogger(metaclass=Singleton):
             return logging.WARNING
         elif verboseLvl == 1:
             return logging.INFO
-        elif verboseLvl == 2:
+        elif verboseLvl is not None and verboseLvl >= 2:
             return logging.DEBUG
         else:
-            raise ValueError(f"Invalid value for verboseLvl ({verboseLvl}). Allowed values are 0 (WARNING), 1 (INFO), 2 (DEBUG)")
+            raise ValueError(f"Invalid value for verboseLvl ({verboseLvl}). Allowed values are 0 (WARNING), 1 (INFO), 2 or more (DEBUG)")
 
 
-    def setLogger(self, rootPath=None, logLevel=3):
+    def setLogger(self, rootPath=None, logLevel=1):
         """
         Must be called once, before getLogger()
         It sets the root directory of the logs, the log level and the formatter. 
         It defines a common stream handler for all the loggers. (TODO: think about it in a multiprocessing/multithread context)
         """
         if rootPath is not None:
-            self.rootLogsDir = Path(expandvars(rootPath)).joinpath("/tmp/logs")
+            # Relative to rootPath (an absolute path here would make joinpath ignore rootPath).
+            self.rootLogsDir = Path(expandvars(rootPath)).joinpath("logs")
             self.rootLogsDir.mkdir(parents=True, exist_ok=True)
         
         self.logLevel = GsfLogger.mapLogLevel(logLevel)
@@ -122,17 +124,18 @@ class GsfLogger(metaclass=Singleton):
 
             loggerOutputDir = str(self.rootLogsDir.joinpath(loggerName+".log"))
 
-            fh = logging.FileHandler(loggerOutputDir)
-                
-            fh.setLevel(self.logLevel)
-            fh.setFormatter(self.formatter)
-
-            # avoid duplicating handlers 
-            if fh in logger.handlers:
-                raise Exception(f"Logger already has a file handler {fh}")
-
-
-            logger.addHandler(fh)
+            # Avoid duplicating handlers: a logger that already writes to this file
+            # (e.g. when several Mainbody objects are made in one process) gets no new one.
+            fh_exist = [h for h in logger.handlers if isinstance(h, logging.FileHandler)
+                        and h.baseFilename == os.path.abspath(loggerOutputDir)]
+            if fh_exist:
+                for fh in fh_exist:
+                    fh.setLevel(self.logLevel)
+            else:
+                fh = logging.FileHandler(loggerOutputDir)
+                fh.setLevel(self.logLevel)
+                fh.setFormatter(self.formatter)
+                logger.addHandler(fh)
 
         return logger
     
