@@ -33,3 +33,30 @@ jobs:
           pip install ".[test]"
       - name: Run tests
         run: python -m pytest -q gsf/tests
+
+  wheel:
+    # Checks that a regular (non-editable) install works on its own, with the data files
+    # in `config/` installed inside the package and without the GSF variable.
+    runs-on: ubuntu-latest
+    env:
+      SPS_HOME: ${{ github.workspace }}/.sps_home
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build and install the wheel
+        run: |
+          mkdir -p "$SPS_HOME"
+          python -m pip install --upgrade pip build
+          python -m build --wheel
+          pip install dist/*.whl pytest
+      - name: Test the installed package
+        working-directory: ${{ runner.temp }}
+        run: |
+          python -c "import gsf.paths as p, os; c = p.get_config_dir(); print(c); assert 'site-packages' in c; assert os.path.exists(os.path.join(c, 'filter', '205.fil'))"
+          python -m pytest -q --pyargs gsf.tests
