@@ -33,5 +33,16 @@ jobs:
           pip install build
       - name: Build package
         run: python -m build
+      - name: Check the version
+        # PyPI refuses local versions ("+g<hash>.d<date>"), which setuptools_scm gives when the checkout is not exactly
+        # a tag or has changed files; for a release, the version must also be the tag's.
+        run: |
+          ls dist
+          v=$(ls dist/*.whl | sed -E 's#dist/gsf_sed-([^-]+)-.*#\1#')
+          echo "version: $v"
+          case "$v" in *+*) echo "::error::Local version $v: the checkout is not a clean tag (changed or tracked generated files?)"; git status --short; exit 1;; esac
+          if [ "${{ github.event_name }}" = "release" ] && [ "v$v" != "${{ github.event.release.tag_name }}" ]; then
+            echo "::error::Version $v does not match the release tag ${{ github.event.release.tag_name }}"; exit 1
+          fi
       - name: Publish package distributions to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
