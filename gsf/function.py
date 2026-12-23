@@ -685,9 +685,8 @@ def get_chi2(fy, ey, wht3, ysump, ndim_eff, SNlim=1.0, f_chind=True, f_exclude=F
                     f_ex[ii] = 1
 
         con_up = (ey>0) & (fy/ey<=SNlim) & (f_ex == 0)
-        x_erf = (ey[con_up] - ysump[con_up]) / (np.sqrt(2) * ey[con_up])
-        f_erf = special.erf(x_erf)
-        chi_nd = np.sum( np.log(np.sqrt(np.pi / 2) * ey[con_up] * (1 + f_erf)) )
+        # As gsf.posterior_flexible.upper_limit_lnlike;
+        chi_nd = np.sum(special.log_ndtr(SNlim - ysump[con_up] / ey[con_up]))
 
     # Number of degree;
     con_nod = (wht3>0) & (ey>0) #& (fy/ey>SNlim)

@@ -39,7 +39,7 @@ def test_chi_nondetection_matches_erf_form_and_stays_finite():
     sig = np.array([1.0, 2.0, 0.5])
     model = np.array([0.0, 1.0, 0.7])
     x = (sig - model) / (np.sqrt(2) * sig)
-    naive = np.sum(np.log(np.sqrt(np.pi / 2) * sig * (1 + erf(x))))
+    naive = np.sum(np.log(0.5 * (1 + erf(x))))
     assert np.isclose(_chi_nondetection(sig, model), naive)
     # A model far above the limit: erf rounds to -1, but the term must stay finite and keep decreasing.
     far = [_chi_nondetection([1.0], [m]) for m in [5., 10., 20.]]

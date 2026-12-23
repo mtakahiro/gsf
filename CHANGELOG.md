@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## v2.3.1 - 2026-12-23
+
+Fixes the upper limits of non-detections. **Changed results:** fits with non-detections and `SNLIM` other than 1.
+With `SNLIM 1` (the default), the posterior is the same as in v2.3.0.
+
+### Upper limits
+- Fixed: with `SNLIM` above 1, the limits of non-detections were too strict. The likelihood used sigma/`SNLIM` both as
+  the limit and as the error; it now uses the limit `SNLIM` x sigma with the measured error. Filters in `SKIPFILT` are
+  limited at their measured flux for any `SNLIM`, as documented.
+- Fixed: chi2/nu, `CHI2_ND`, `LNLIKE`, and `BIC` contained a constant that depended on the flux units when there were
+  non-detections. The upper-limit term is now a probability, close to 0 for a model well below the limits. Values of
+  chi2/nu, BIC, and the evidence (lnZ) should not be compared with those of earlier versions.
+
+### Figures
+- The residual panel of the SED figure shows the upper limits, at the same level as the SED panel.
+
 ## v2.3.0 - 2026-12-23
 
 Faster fits, and more reliable masses, ages, and star-formation rates. **Changed results:** the walkers of `EMCEE` and

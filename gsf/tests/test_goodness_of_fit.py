@@ -1,6 +1,7 @@
 """Chi-square of the posterior-median model: the same terms as the likelihood of the fit."""
 import numpy as np
 from lmfit import Parameters
+from scipy.stats import norm
 
 from gsf.posterior_flexible import Post, upper_limit_lnlike
 
@@ -59,3 +60,36 @@ def test_goodness_of_fit(monkeypatch):
     assert np.isclose(gof['chi2nu'], (gof['chi2'] + gof['chi2_nd']) / 4)
     assert np.isclose(gof['lnlike'], lnlike)
     assert np.isclose(gof['bic'], -2 * lnlike + 2 * np.log(6))
+
+
+def test_upper_limits_follow_snlim():
+    # The limit is SNLIM x sigma with the true sigma: a larger SNLIM allows brighter models, never fainter ones.
+    sigma, model = np.array([1.0]), np.array([1.5])
+    assert np.isclose(upper_limit_lnlike(model, sigma, 2.0), np.log(norm.cdf(0.5)))
+    vals = [upper_limit_lnlike(model, sigma, n) for n in (1.0, 2.0, 3.0)]
+    assert vals[0] < vals[1] < vals[2] < 0
+
+    post = _post()
+    fy, ey, wht, NR, model = _data()
+    chi_nd = post._like_terms((model - fy) / ey, model, fy, ey, wht, NR, 2.0, 100, True, -np.inf)[2]
+    assert np.isclose(chi_nd, np.sum(norm.logcdf(2.0 - model[4:] / ey[4:])))
+
+
+def test_chi2_does_not_depend_on_flux_units():
+    post = _post()
+    fy, ey, wht, NR, model = _data()
+    ref = post._like_terms((model - fy) / ey, model, fy, ey, wht, NR, 2.0, 100, True, -np.inf)
+    s = 363.
+    new = post._like_terms((model - fy) / ey, model * s, fy * s, ey * s, wht / s**2, NR, 2.0, 100, True, -np.inf)
+    assert np.isclose(new[0], ref[0]) and np.isclose(new[2], ref[2])
+
+
+def test_skipfilt_limit_is_the_measured_flux():
+    # SKIPFILT bands have flux 0 and their measured flux as the error; SNLIM must not move their limit.
+    post = _post()
+    fy, ey, wht, NR, model = _data()
+    fy, ey = fy.copy(), ey.copy()
+    fy[5], ey[5], model[5] = 0.0, 3.0, 2.0
+    post.mb.data = {'bb_obs_removed': {'NR': np.array([104])}}
+    chi_nd = post._like_terms((model - fy) / ey, model, fy, ey, wht, NR, 2.0, 100, True, -np.inf)[2]
+    assert np.isclose(chi_nd, norm.logcdf(2.0 - model[4] / ey[4]) + norm.logcdf(1.0 - model[5] / ey[5]))
