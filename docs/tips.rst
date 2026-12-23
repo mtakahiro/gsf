@@ -21,6 +21,9 @@ Speed
   templates). For photometry-only fits, one process is usually faster.
 - **Chain length.** Check ``gsf_chain_<ID>.png``: the traces should look stationary over the second half
   of the chain, which is the part that is kept. Increase ``NMC`` otherwise.
+- **Starting points.** The walkers start around the initial fit and may stay near it when the ages are poorly
+  constrained, also with another random seed. ``tools/check_fits.py`` in the repository repeats a fit from several
+  starting points (``python tools/check_fits.py <config> --jobs 4``), and can compare two versions of gsf.
 
 
 Common problems
