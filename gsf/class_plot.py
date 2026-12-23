@@ -3664,8 +3664,9 @@ class PLOT(object):
                 conbb_hs = (fybb/eybb>SNlim)
                 axes['B'].scatter(lbb[iix][conbb_hs], ((fybb*c/np.square(xbb)/d_scale - fbb)/(eybb*c/np.square(xbb)/d_scale))[iix][conbb_hs], lw=0.5, color='none', edgecolor='r', zorder=3, alpha=1.0, marker='.', s=50)
                 conbb_hs = (fybb/eybb<=SNlim) & (eybb>0)
-                axes['B'].errorbar(lbb[iix][conbb_hs], ((eybb*c/np.square(xbb)/d_scale - fbb)/(eybb*c/np.square(xbb)/d_scale))[iix][conbb_hs], yerr=leng,\
-                    uplims=((fybb*c/np.square(xbb)/d_scale - fbb)/(eybb*c/np.square(xbb)/d_scale))[iix][conbb_hs] * sigma, linestyle='',\
+                # (limit - model)/sigma, with the limit at `sigma` sigma as in the SED panel.
+                axes['B'].errorbar(lbb[iix][conbb_hs], ((sigma*eybb*c/np.square(xbb)/d_scale - fbb)/(eybb*c/np.square(xbb)/d_scale))[iix][conbb_hs], yerr=0.5,\
+                    uplims=True, linestyle='',\
                     color=col_dat, lw=0.5, marker='', ms=4, label='', zorder=4, capsize=1.5)
                 axes['B'].set_xscale(self.axes['ax1'].get_xscale())
                 axes['B'].set_xlim(self.axes['ax1'].get_xlim())
