@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## v2.3.1 - 2026-12-23
+## v2.3.1 - 2026-12-24
 
 Fixes the upper limits of non-detections. **Changed results:** fits with non-detections and `SNLIM` other than 1.
 With `SNLIM 1` (the default), the posterior is the same as in v2.3.0.
