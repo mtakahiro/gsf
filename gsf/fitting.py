@@ -33,6 +33,7 @@ from .zfit import check_redshift,get_chi2
 from .write_param import get_param
 # from .function_class import Func
 from .posterior_flexible import Post
+from .starts import find_starts, walker_positions, walker_disagreement, RHAT_WARN
 from .function_igm import get_XI
 from .function_class import IGM_MODELS
 
@@ -156,7 +157,7 @@ class Mainbody(GsfBase):
                          'FNELD', 'INIT_ZLOOP', 'NCPU', 'F_ERR', 'ZVIS', 'F_MDYN',
                          'NTEMP', 'DISP', 'SIG_TEMP', 'VDISP', 
                          'FORCE_AGE', 'NORDER_SFH_PRIOR', 'NEBULAE_PRIOR',
-                         'F_XHI', 'DLOGZ', 'NEST_SAMPLE', 'NEST_SEED', 'NEST_MAXCALL'],
+                         'F_XHI', 'DLOGZ', 'NEST_SAMPLE', 'NEST_STEPS', 'NEST_SEED', 'NEST_MAXCALL', 'INIT_NSTART'],
 
             'Data' : ['ID', 'MAGZP', 'DIR_TEMP', 
                       'CAT_BB', 'CAT_BB_DUST', 'SNLIM',
@@ -1950,9 +1951,12 @@ class Mainbody(GsfBase):
             self.fneld = 1 
         # Nested sampling settings (MC_SAMP NEST);
         self.nest_dlogz = float(self.inputs.get('DLOGZ', 0.1))
-        self.nest_sample = str(self.inputs.get('NEST_SAMPLE', 'rwalk')).strip()
+        self.nest_sample = str(self.inputs.get('NEST_SAMPLE', 'rslice')).strip()
+        self.nest_steps = int(self.inputs['NEST_STEPS']) if 'NEST_STEPS' in self.inputs else None
         self.nest_seed = int(self.inputs['NEST_SEED']) if 'NEST_SEED' in self.inputs else None
         self.nest_maxcall = int(float(self.inputs['NEST_MAXCALL'])) if 'NEST_MAXCALL' in self.inputs else None
+        # Number of initial fits among which the MCMC walkers are shared (see starts.py);
+        self.init_nstart = int(self.inputs.get('INIT_NSTART', 32))
 
         try:
             self.ntemp = int(self.inputs['NTEMP'])
@@ -2148,6 +2152,7 @@ class Mainbody(GsfBase):
             # Add parameters;
             #######################
             out_keep = out
+            refined = None
             f_add = self.add_param(self.fit_params, sigz=self.sigz, zmin=self.zmcmin, zmax=self.zmcmax)
 
             # Then, minimize again.
@@ -2165,6 +2170,8 @@ class Mainbody(GsfBase):
                 self.logger.info('Refined initial fit with the additional parameters: chi2/nu = %.2f'%(out.redchi))
                 self.logger.debug(fit_report(out))
 
+                # The refined values are kept as another starting point of the walkers.
+                refined = {key: float(out.params[key].value) for key in out.params}
                 # Fix params to what we had before.
                 if self.fzmc:
                     out.params['zmc'].value = self.zgal
@@ -2197,23 +2204,6 @@ class Mainbody(GsfBase):
                     self.logger.warning('NWALK (%d) must be at least twice the number of free parameters (%d). Using NWALK=%d.'%(self.nwalk, self.ndim, nwalk_new))
                     self.nwalk = nwalk_new
                 nburn = int(self.nmc/2)
-                if f_shuffle and not self.f_zeus:
-                    # ZEUS may fail to run with f_shuffle.
-                    pos = self.get_shuffle(out, amp=amp_shuffle)
-                else:
-                    pos = amp_shuffle * np.random.randn(self.nwalk, self.ndim)
-                    pos += self.get_shuffle(out, amp=0)
-                    # Check boundary;
-                    aa = 0
-                    for aatmp,key in enumerate(out.params.valuesdict()):
-                        if out.params[key].vary:
-                            con = (out.params[key].min > pos[:,aa])
-                            pos[:,aa][con] = out.params[key].min
-                            con = (out.params[key].max < pos[:,aa])
-                            pos[:,aa][con] = out.params[key].max
-                            # pos[:,aa] = out.params[key].value
-                            aa += 1
-
                 #
                 kwargs_emcs = {'f_val':True, 'out':out, 'lnpreject':-np.inf, 'f_chind':f_chind, 
                     'f_prior_sfh':f_prior_sfh, 'norder_sfh_prior':norder_sfh_prior, 'SNlim':self.SNlim, 'NRbb_lim':self.NRbb_lim}
@@ -2221,6 +2211,31 @@ class Mainbody(GsfBase):
                 # While sampling, a changing zmc may use the redshift nodes of the model (see
                 # _ModelProjection._bb_moments_flux). Set before the pool, so that workers inherit it.
                 self.fnc.ztab_active = True
+
+                # Starting points of the walkers;
+                labels_free, pos_min, pos_max = class_post._get_vary(out)
+                own = [[float(out.params[key].value) for key in labels_free]]
+                if refined is not None:
+                    if self.fzmc:
+                        refined['zmc'] = self.zgal
+                    own.append([refined[key] for key in labels_free])
+                # From the global state, so that np.random.seed makes runs reproducible.
+                rng_start = np.random.default_rng(np.random.randint(2**31 - 1))
+                if self.init_nstart > 1:
+                    self.logger.info('Fits from %d starting points...'%(self.init_nstart))
+                starts, lnp_starts = find_starts(lambda x: class_post.lnprob_emcee(x, *args_emcs, **kwargs_emcs),
+                    labels_free, pos_min, pos_max, own, self.init_nstart, rng_start)
+                # The log-probability changes the parameters in place; leave them at the best fit.
+                for key, val in zip(labels_free, starts[0]):
+                    out.params[key].value = val
+                if self.init_nstart > 1:
+                    self.logger.info('Best ln P = %.1f; the walkers start from the %d fits within 5 of it.'%(lnp_starts[0], len(starts)))
+                if f_shuffle and not self.f_zeus and len(starts) == 1:
+                    # ZEUS may fail to run with f_shuffle.
+                    pos = self.get_shuffle(out, amp=amp_shuffle)
+                else:
+                    pos, _ = walker_positions(starts, self.nwalk, pos_min, pos_max, amp_shuffle, rng_start)
+
                 pool, lnprob_fn, args_fn, kwargs_fn = self._get_pool(ncpu, class_post.lnprob_emcee, args_emcs, kwargs_emcs)
 
                 if self.f_zeus:
@@ -2305,6 +2320,13 @@ class Mainbody(GsfBase):
 
                 flat_samples = sampler.get_chain(discard=nburn, thin=10, flat=True)
 
+                # Do the walkers agree with each other?
+                rhat = walker_disagreement(sampler.get_chain(discard=nburn), labels_free)
+                self.logger.debug('R-hat of the walkers: %s'%', '.join('%s %.2f'%kv for kv in rhat.items()))
+                rhat_med = np.nanmedian(list(rhat.values())) if np.any(np.isfinite(list(rhat.values()))) else np.nan
+                if rhat_med > RHAT_WARN:
+                    self.logger.warning('The walkers disagree with each other (median R-hat = %.1f; 1 if they agree): the data may allow several solutions, and masses, ages, and their errors may be inaccurate. Consider MC_SAMP NEST.'%(rhat_med))
+
                 # Plot for chain.
                 if f_plot_chain and getattr(self, 'plot_style', 'summary') != 'classic':
                     from .plot_summary import plot_chain
@@ -2380,9 +2402,17 @@ class Mainbody(GsfBase):
                 if self.f_Mdyn:
                     self.logger.warning('The dynamical-mass prior is not used in nested sampling.')
                 nlive = self.nmc # number of live points
-                # Random walks within the bounds by default: in the example (8 free parameters, information
-                # ~40 nats), 'unif' took many times longer, as the bounds shrink much more slowly than the posterior.
+                # Random slices by default; 'unif' takes many times longer, as the bounds shrink much more slowly than
+                # the posterior.
                 sample = self.nest_sample
+                # Steps for each new point. dynesty's defaults were too few: repeated runs of the same fit gave different
+                # posteriors and lnZ (by several times its error).
+                nsteps = self.nest_steps
+                if nsteps is None:
+                    nsteps = {'rslice':max(30, 3*ptform.ndim), 'rwalk':max(200, 20*ptform.ndim)}.get(sample)
+                step_kwargs = {}
+                if nsteps is not None and sample in ('rwalk', 'slice', 'rslice'):
+                    step_kwargs['walks' if sample == 'rwalk' else 'slices'] = nsteps
                 logl_kwargs = {'skip_priors':tuple(ptform.skip_priors), 'lnpreject':-np.inf, 'f_chind':f_chind,
                     'f_prior_sfh':f_prior_sfh, 'norder_sfh_prior':norder_sfh_prior, 'SNlim':self.SNlim, 'NRbb_lim':self.NRbb_lim}
                 logl_args = (class_post, out, self.dict['fy'], self.dict['ey'], self.dict['wht2'], self.dict['NR'], self.f_dust)
@@ -2391,13 +2421,13 @@ class Mainbody(GsfBase):
 
                 sampler = NestedSampler(loglike_fn, ptform, ptform.ndim, bound='multi', sample=sample, nlive=nlive,
                     logl_args=args_fn, logl_kwargs=kwargs_fn, pool=pool, queue_size=(ncpu if pool is not None else None),
-                    rstate=np.random.default_rng(self.nest_seed))
+                    rstate=np.random.default_rng(self.nest_seed), **step_kwargs)
 
                 # Run until the remaining evidence < dlogz. The number of iterations needed is about
                 # nlive x (information in nats), which is often 30-50 here, so no iteration limit is set;
-                # NEST_MAXCALL (default 5000 x nlive) is a safety limit on likelihood calls.
+                # NEST_MAXCALL (default 20000 x nlive) is a safety limit on likelihood calls.
                 maxiter_nest = None
-                maxcall_nest = self.nest_maxcall if self.nest_maxcall is not None else 5000 * nlive
+                maxcall_nest = self.nest_maxcall if self.nest_maxcall is not None else 20000 * nlive
                 try:
                     sampler.run_nested(dlogz=self.nest_dlogz, maxiter=maxiter_nest, maxcall=maxcall_nest, print_progress=self.f_disp)
                 finally:
