@@ -13,14 +13,22 @@ Fitting (execution flag 2)
    normalizations ``CZ0``, ``CZ1``, ``CZ2``) with a short MCMC (``NMCZ``, ``NWALKZ``), using the best-fit model.
    With ``ZVIS 1``, it shows the result and asks whether to continue.
 
-3. **Sampling** of the posterior (``MC_SAMP``):
+3. **Starting points** (``EMCEE`` and ``ZEUS``). Different star-formation histories can fit the same photometry about
+   equally well, and walkers rarely move between them. gsf therefore repeats the fit from ``INIT_NSTART`` (default 32)
+   points, each the best of 200 random ones, and shares the walkers among all fits within 5 in ln P of the best.
+   This takes ~10 s for photometry at a fixed redshift. The walkers of the different solutions are not weighted by
+   their probabilities unless the chain mixes well; see the note on masses and ages below.
+
+4. **Sampling** of the posterior (``MC_SAMP``):
 
    - ``EMCEE`` (default): `emcee <https://emcee.readthedocs.io>`__ with differential-evolution moves, ``NWALK``
      walkers for ``NMC`` steps. The first half of the chain is discarded as burn-in and the rest is thinned
      by 10. If the chain converges earlier (checked with the autocorrelation time every
      max(``NMC``/10, 1000) steps), sampling stops there.
    - ``ZEUS``: the ensemble slice sampler `zeus <https://zeus-mcmc.readthedocs.io>`__.
-   - ``NEST``: nested sampling with `dynesty <https://dynesty.readthedocs.io>`__, with ``NMC`` live points.
+   - ``NEST``: nested sampling with `dynesty <https://dynesty.readthedocs.io>`__, with ``NMC`` live points (1000 is a good
+     value). It needs no starting point and weights separate solutions by their probabilities, so it is recommended
+     for final masses, ages and star-formation rates. It takes several times longer than ``ZEUS``.
      It uses the same model and likelihood as ``EMCEE``. The uniform bounds of the parameters, the redshift
      prior and ``AVPRIOR_SIGMA`` enter through the prior transform; the SFH prior (``NORDER_SFH_PRIOR``) and
      ``NEBULAE_PRIOR`` stay in the likelihood. The run stops when the remaining log-evidence is below ``DLOGZ``
@@ -30,6 +38,9 @@ Fitting (execution flag 2)
      priors.
 
    With ``NCPU`` > 1, the likelihood is evaluated in parallel.
+
+   After ``EMCEE`` or ``ZEUS``, gsf compares the walkers with each other and warns if they stay in different parts of
+   the parameter space. The errors, and the balance between the solutions, are then not reliable.
 
 
 Likelihood

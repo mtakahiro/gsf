@@ -5,7 +5,8 @@ Development check: does a fit give the same answer from different starting point
 The unit tests check that the code computes the right numbers. This runs complete fits, to see whether the answer is
 stable. It is not installed with gsf and not part of the test suite. For one input file, it
 
-1. makes several starting points: the initial fit of gsf, and minimizations that begin at random parameters;
+1. makes several starting points: the walkers of gsf itself (or its best initial fit, with --other), and single
+   minimizations that begin at random parameters;
 2. with --other, evaluates the log-probability of the same parameter sets with both versions, which must agree;
 3. samples from every starting point, with several random seeds (and with both versions, from the same points);
 4. prints and plots the medians of the main quantities.
@@ -13,7 +14,8 @@ stable. It is not installed with gsf and not part of the test suite. For one inp
 Reading the result:
 - log-probabilities differ between versions: the likelihood changed.
 - versions agree, starting points differ by much more than the seeds: the chains have not converged. The quoted
-  errors are too small, and a single fit cannot show it, because seeds share the initial fit.
+  errors are too small. The walkers of gsf itself start from many fits (INIT_NSTART), so they can be right where a
+  single starting point is not; nested sampling (MC_SAMP NEST) is the independent check.
 
 The z=0 templates (spec_all.asdf in DIR_TEMP) must exist; run step 0 first. Examples:
 
@@ -117,7 +119,7 @@ def worker(file_task):
                 raise ValueError('Free parameters differ: %s and %s' % (list(keys), task['keys']))
             rng = np.random.default_rng(task['seed'])
             pos0 = np.clip(rng.normal(task['start'], 1e-2, size=(self.nwalk, len(keys))), lo, hi)
-            used = []
+            used = [True] if task['own_walkers'] else []
             for cls in (emcee.EnsembleSampler, zeus.EnsembleSampler):
                 def run_mcmc(sampler, pos, *a, _run=cls.run_mcmc, **k):
                     # Only the first call: zeus runs the burn-in and then goes on from its last positions.
@@ -126,7 +128,8 @@ def worker(file_task):
                         pos = pos0
                     return _run(sampler, pos, *a, **k)
                 cls.run_mcmc = run_mcmc
-            np.random.seed(task['seed'])
+            if not task['own_walkers']:
+                np.random.seed(task['seed'])
             return get_pool(self, ncpu, fn, args, kwargs)
         with open(task['result'], 'w') as f:
             json.dump(result, f)
@@ -294,10 +297,18 @@ def main():
               % (len(base['points']), diff, nbad, '  <-- DIFFERENT' if bad else ''))
 
     keys = [(v, i, s) for v in repos for i in range(args.starts) for s in range(1, args.seeds + 1)]
+
+    def run_fit(key):
+        version, i, seed = key
+        # The walkers of gsf itself for the first starting point; the same points for both versions with --other.
+        own = i == 0 and not args.other
+        task = dict(do='fit', inputs=inputs if own else dict(inputs, INIT_NSTART='1'), keys=base['keys'], own_walkers=own,
+                    folder=os.path.join(out, '%s_start%d_seed%d' % key), start=base['starts'][i], seed=seed)
+        return run_task(task, repos[version])
+
     print('Running %d fits, %d at a time...' % (len(keys), args.jobs))
     with ThreadPoolExecutor(args.jobs) as pool:
-        res = pool.map(lambda k: run_task(dict(do='fit', inputs=inputs, folder=os.path.join(out, '%s_start%d_seed%d' % k),
-                                               keys=base['keys'], start=base['starts'][k[1]], seed=k[2]), repos[k[0]]), keys)
+        res = pool.map(run_fit, keys)
         fits = {k: r for k, r in zip(keys, res) if r is not None}
     if not fits:
         sys.exit(1)

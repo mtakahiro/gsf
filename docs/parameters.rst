@@ -48,16 +48,22 @@ Fitting
      - Nested sampling (``MC_SAMP NEST``) stops when the estimated remaining log-evidence is below this. Default 0.1.
    * - ``NEST_SAMPLE``
      - str
-     - Nested sampling: how new live points are drawn; any dynesty ``sample`` method (``rwalk``, ``unif``, ``slice``, ``rslice``, ``auto``). Default ``rwalk``.
+     - Nested sampling: how new live points are drawn; any dynesty ``sample`` method (``rwalk``, ``unif``, ``slice``, ``rslice``, ``auto``). Default ``rslice``.
+   * - ``NEST_STEPS``
+     - int
+     - Nested sampling: steps for each new live point (``walks`` of dynesty for ``rwalk``, ``slices`` for ``slice`` and ``rslice``). Default: 30 for ``rslice`` and 200 for ``rwalk`` (more above 10 free parameters). With fewer, repeated runs can give different results.
    * - ``NEST_MAXCALL``
      - int
-     - Nested sampling: limit on the number of likelihood calls (a warning is issued if it is reached). Default 5000 x ``NMC``.
+     - Nested sampling: limit on the number of likelihood calls (a warning is issued if it is reached). Default 20000 x ``NMC``.
    * - ``NEST_SEED``
      - int
      - Nested sampling: random seed, for reproducible runs. Default: none.
    * - ``FNELD``
      - int/str
      - Minimizer for the initial parameters: 0=Powell, 1=Nelder-Mead, 2=leastsq, or any `lmfit method <https://lmfit.github.io/lmfit-py/fitting.html#choosing-different-fitting-methods>`__ name. Required. Local minimizers (Powell, Nelder-Mead, leastsq) start once from each metallicity of the grid; global ones (``differential_evolution``, ``basinhopping``, ``ampgo``, ``shgo``, ``dual_annealing``, ``brute``) run once, with metallicity free (see ``INIT_ZLOOP``).
+   * - ``INIT_NSTART``
+     - int
+     - ``EMCEE`` and ``ZEUS``: number of fits from random starting points, among which the walkers are shared (see :doc:`fitting`). 1: all walkers around the initial fit, as in earlier versions. Default 32.
    * - ``INIT_ZLOOP``
      - int
      - 1: run a global minimizer (``FNELD``) once for each metallicity of the grid, as for local minimizers, and keep the best fit. Default 0 (one run, metallicity free).
@@ -519,8 +525,6 @@ Keyword index
      - `Data`_
    * - ``FNELD``
      - `Fitting`_
-   * - ``INIT_ZLOOP``
-     - `Fitting`_
    * - ``FORCE_AGE``
      - `Stellar templates (non-parametric SFH)`_
    * - ``F_ERR``
@@ -535,6 +539,10 @@ Keyword index
      - `Data`_
    * - ``IGM_MODEL``
      - `IGM`_
+   * - ``INIT_NSTART``
+     - `Fitting`_
+   * - ``INIT_ZLOOP``
+     - `Fitting`_
    * - ``LINE``
      - `Data`_
    * - ``LIST_TEMP``
@@ -570,6 +578,8 @@ Keyword index
    * - ``NEST_SAMPLE``
      - `Fitting`_
    * - ``NEST_SEED``
+     - `Fitting`_
+   * - ``NEST_STEPS``
      - `Fitting`_
    * - ``NIMF``
      - `Stellar templates (non-parametric SFH)`_

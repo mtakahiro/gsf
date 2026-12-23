@@ -2,7 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased
+## v2.3.0 - 2026-12-23
+
+Faster fits, and more reliable masses, ages, and star-formation rates. **Changed results:** the walkers of `EMCEE` and
+`ZEUS` start from many fits instead of one, and nested sampling takes more steps. Where the photometry allows young and
+old solutions, medians can change (by ~0.3 dex in stellar mass for some z>5 galaxies) and errors are often larger.
+
+### Sampling
+- `EMCEE` and `ZEUS`: the walkers are shared among the good fits (within 5 in ln P of the best) out of 32 that begin
+  at random parameters. Before, all walkers started around one initial fit and often stayed near it, also when a
+  better solution existed, with errors that were too small. `INIT_NSTART` sets the number of fits; 1 starts all
+  walkers from the initial fit. Adds ~10 s per object for photometry at a fixed redshift.
+- Fixed: with nebular, dust, or redshift parameters free, the initial fit was refined with them, but the ages, dust, and
+  metallicity were then set back to their earlier values, so that the walkers could start from a very poor model.
+- A warning when the walkers of `EMCEE` or `ZEUS` stay in different parts of the parameter space (R-hat).
+- Nested sampling: new live points are drawn with 30 random slices (`NEST_SAMPLE rslice`; `NEST_STEPS`) instead of
+  dynesty's default random walks, which gave different posteriors and lnZ in repeated runs. It needs ~6x more
+  likelihood calls. The default of `NEST_MAXCALL` is 20000 x `NMC` (was 5000).
+- `tools/check_fits.py` (in the repository) repeats a fit from several starting points, or with two versions of gsf.
 
 ### Speed
 - Optional C++ module (`gsf._native`, source in `src/native.cpp`) for the broadband fluxes at a new redshift and the
