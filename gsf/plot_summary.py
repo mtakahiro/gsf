@@ -156,6 +156,15 @@ def _wave_ticks(ax, axis='x'):
     a.set_minor_formatter(ticker.NullFormatter())
 
 
+def limit_residual(enu, fnu_model, nsigma_limit=1.0):
+    '''
+    Upper limits in the residual panel: (limit - model)/sigma, with the limit at `nsigma_limit` sigma.
+    Positive when the model is below the limit, so the panel agrees with the SED panel above it.
+    '''
+    enu = np.asarray(enu, dtype=float)
+    return (nsigma_limit * enu - np.asarray(fnu_model, dtype=float)) / enu
+
+
 def plot_sed_summary(file_asdf, file_out=None, snlim=1.0, nsigma_limit=1.0, show_filters=True,
                      show_intrinsic=True, wave_range=None, figsize=(7.2, 4.6)):
     '''
@@ -288,9 +297,15 @@ def plot_sed_summary(file_asdf, file_out=None, snlim=1.0, nsigma_limit=1.0, show
         axr.axhline(0, color=COL_MODEL, lw=0.8, zorder=1)
         axr.plot(wo[det], chi[det], ls='', marker='o', ms=4.5, color=COL_DATA, mec='white', mew=0.5, zorder=3)
         cmax = np.nanmax(np.abs(chi[det])) if det.any() else 3
+        if lim.any():
+            chi_lim = limit_residual(eo[lim], fbb_obs[lim], nsigma_limit)
+            cmax = np.nanmax(np.append(np.abs(chi_lim), cmax))
         # The range always holds every point, so no point is drawn at the edge as a marker.
         ylimr = max(3.0, np.ceil(cmax * 1.15))
         axr.set_ylim(-ylimr, ylimr)
+        if lim.any():
+            axr.errorbar(wo[lim], chi_lim, yerr=0.25 * ylimr, uplims=True, ls='', marker='_', ms=7, mew=1.2,
+                         color=COL_DATA, elinewidth=1.0, capsize=2.5, zorder=3)
         axr.set_ylabel('(Obs. $-$ model)/$\\sigma$', fontsize=8)
         axr.yaxis.set_major_locator(ticker.MaxNLocator(3, symmetric=True, integer=True))
         axr.set_xlabel(r'Observed wavelength [$\mu$m]')
