@@ -11,11 +11,11 @@ from gsf.zfit import residual_z
 
 
 def test_upper_limit_lnlike_matches_erf_form():
-    # Where 1 + erf(x) is well resolved, the stable form equals the original expression.
+    # Where 1 + erf(x) is well resolved, the stable form equals the probability written with erf.
     s = np.array([1.0, 2.0, 0.5])
     model = np.array([0.3, 1.5, 0.9])
     x = (s - model) / (np.sqrt(2) * s)
-    ref = np.sum(np.log(np.sqrt(np.pi / 2) * s * (1 + erf(x))))
+    ref = np.sum(np.log(0.5 * (1 + erf(x))))
     assert np.isclose(upper_limit_lnlike(model, s), ref)
 
 

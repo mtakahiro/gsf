@@ -39,16 +39,10 @@ def _read_fits(file):
         return fits.HDUList([hdu.copy() for hdu in hdul])
 
 
-def _chi_nondetection(sig, model):
-    '''
-    Upper-limit term of the log-likelihood (Sawicki 2012), sum of log(sqrt(pi/2) sig (1 + erf(x)))
-    with x = (sig - model) / (sqrt(2) sig). Written with log_ndtr, as 1 + erf(x) = 2 ndtr(sqrt(2) x),
-    so it stays finite when the model is far above the limit (where erf(x) rounds to -1).
-    '''
-    from scipy.special import log_ndtr
-    sig = np.asarray(sig, dtype=float)
-    x_erf = (sig - model) / (np.sqrt(2) * sig)
-    return np.sum(np.log(np.sqrt(2 * np.pi) * sig) + log_ndtr(np.sqrt(2) * x_erf))
+def _chi_nondetection(sig, model, nsigma=1.0):
+    '''Upper-limit term of the log-likelihood, as in the fit; see `gsf.posterior_flexible.upper_limit_lnlike`.'''
+    from .posterior_flexible import upper_limit_lnlike
+    return upper_limit_lnlike(model, sig, nsigma)
 
 
 def _read_asdf_tree(file):
@@ -3584,7 +3578,13 @@ class PLOT(object):
         con_up = (ey>0) & (fy/ey<=SNlim) & (f_ex == 0)
         chi_nd = 0.0
         if f_chind:
-            chi_nd = _chi_nondetection(ey_revised[con_up], ysump[con_up])
+            # SKIPFILT bands are limited at their measured flux, which is stored as their error.
+            NR = self.mb.dict['NR'] if 'NR' in self.mb.dict else np.zeros(len(fy))
+            removed = (getattr(self.mb, 'data', None) or {}).get('bb_obs_removed')
+            nsigma = np.full(len(fy), float(SNlim))
+            if removed is not None:
+                nsigma[np.isin(np.asarray(NR), np.asarray(removed['NR']))] = 1.0
+            chi_nd = _chi_nondetection(ey_revised[con_up], ysump[con_up], nsigma[con_up])
 
         # Number of degree;
         con_nod = (wht3>0) & (ey>0) #& (fy/ey>SNlim)

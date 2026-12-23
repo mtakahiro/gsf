@@ -11,19 +11,20 @@ from scipy.stats import lognorm,norm
 from .function import get_line_flux,fnutolam
 
 
-def upper_limit_lnlike(model, sigma_lim):
+def upper_limit_lnlike(model, sigma, nsigma=1.0):
     '''
-    Sum of log(sqrt(pi/2) * s * (1 + erf(x))), with x = (s - model) / (sqrt(2) * s),
-    i.e. the non-detection term of Sawicki (2012), for upper limits s = sigma_lim.
+    Log-likelihood of non-detections (Sawicki 2012): the sum of ln P(flux < limit | model), with
+    limit = nsigma * sigma and Gaussian noise `sigma`, i.e. ln Phi((limit - model) / sigma).
 
-    Computed as log(sqrt(2 pi) s) + log Phi(sqrt(2) x), using scipy's log_ndtr,
-    so it stays finite (and keeps decreasing) for models far above the limit,
-    where 1 + erf(x) underflows to 0.
+    `nsigma` is ``SNLIM``: a non-detection is a point measured below nsigma * sigma. The term is a
+    probability, so it does not depend on the flux units, and is ~0 for models well below the limit.
+
+    scipy's log_ndtr stays finite (and keeps decreasing) for models far above the limit, where
+    1 + erf(x) underflows to 0.
     '''
     model = np.asarray(model, dtype=float)
-    sigma_lim = np.asarray(sigma_lim, dtype=float)
-    x = (sigma_lim - model) / sigma_lim
-    return np.sum(np_log(np.sqrt(2 * np.pi) * sigma_lim) + log_ndtr(x))
+    sigma = np.asarray(sigma, dtype=float)
+    return np.sum(log_ndtr(nsigma - model / sigma))
 
 
 class Post():
@@ -55,6 +56,20 @@ class Post():
         return cache[5], cache[6]
 
 
+    def _get_nsigma_limit(self, NR, SNlim):
+        '''Upper limit of each data point in units of its error: `SNlim`, or 1 for the filters in ``SKIPFILT``,
+        whose error is set to the measured flux (`gsf.templates`), so that the limit is the measured flux.'''
+        cache = getattr(self, '_nsigma_cache', None)
+        if cache is None or cache[0] is not NR or cache[1] != SNlim:
+            removed = (getattr(self.mb, 'data', None) or {}).get('bb_obs_removed')
+            nsigma = np.full(len(NR), float(SNlim))
+            if removed is not None:
+                nsigma[np.isin(np.asarray(NR), np.asarray(removed['NR']))] = 1.0
+            cache = (NR, SNlim, nsigma)
+            self._nsigma_cache = cache
+        return cache[2]
+
+
     def _like_terms(self, resid, model, fy, ey, wht, NR, SNlim, NRbb_lim, f_chind, logf):
         '''Terms of the log-likelihood used in `lnprob_emcee`.
 
@@ -83,7 +98,7 @@ class Post():
         chi_nd = 0.0
         n_nd = 0
         if f_chind and np.any(con_up):
-            chi_nd = upper_limit_lnlike(model[con_up], ey[con_up]/SNlim)
+            chi_nd = upper_limit_lnlike(model[con_up], ey[con_up], self._get_nsigma_limit(NR, SNlim)[con_up])
             n_nd = int(np.count_nonzero(con_up))
         return chi2, lognorm, chi_nd, int(np.count_nonzero(con_res)), n_nd
 

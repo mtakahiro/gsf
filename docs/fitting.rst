@@ -61,10 +61,13 @@ adds the contribution from photometric non-detections (:math:`f/\sigma \le \math
 Non-detections enter only this term. If ``USE_UPLIM`` is 0, they are treated as detections.
 
 .. math::
-    \chi_\mathrm{nd} = \sum_{j} \ln \left( \sqrt{ \frac{\pi}{2}} \sigma_j
-    \left[1 + \mathrm{erf} \left(\frac{\sigma_j - f_{\mathrm{model},j}}{\sqrt{2}\sigma_j}\right) \right] \right)
+    \chi_\mathrm{nd} = \sum_{j} \ln \left( \frac{1}{2}
+    \left[1 + \mathrm{erf} \left(\frac{f_{\mathrm{lim},j} - f_{\mathrm{model},j}}{\sqrt{2}\sigma_j}\right) \right] \right)
 
-with :math:`\sigma_j = \sigma_{\mathrm{obs},j}/\mathrm{SNLIM}`.
+with :math:`f_{\mathrm{lim},j} = \mathrm{SNLIM} \times \sigma_j`: the log-probability to measure a flux below the limit.
+It does not depend on the flux units. For the filters in ``SKIPFILT``, both :math:`f_{\mathrm{lim},j}` and
+:math:`\sigma_j` are the measured flux. Up to v2.3.0, :math:`\sigma_j` and the limit were both
+:math:`\sigma_{\mathrm{obs},j}/\mathrm{SNLIM}`, which made the limits too strict for SNLIM > 1.
 See the appendix of `Sawicki (2012) <https://ui.adsabs.harvard.edu/abs/2012PASP..124.1208S/abstract>`__ for the
 derivation.
 
