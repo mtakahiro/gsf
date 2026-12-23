@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## v2.3.2 - 2026-12-24
+
+Fixes emission lines in resampled templates. **Changed results:** mostly fits with `ADD_NEBULAE 1` and `--delwave` of a
+few Angstrom or more (the default of `run_gsf.py` is 20).
+
+- Fixed: emission lines in templates resampled with `delwave` (20 Angstrom by default in `run_gsf.py`)
+  had wrong fluxes: the nearest template pixel was taken, which skipped narrow lines or stretched them to the full
+  step. The templates are now averaged over each step (`gsf.function.resample_mean`). Refit objects that were fitted
+  with `ADD_NEBULAE 1`, unless `--delwave` was about 1.
+- With coarse steps, a strong line on the edge of a filter is still uncertain: use a smaller `--delwave` for medium and
+  narrow bands.
+- README figure: refreshed with the bundled example.
+
 ## v2.3.1 - 2026-12-24
 
 Fixes the upper limits of non-detections. **Changed results:** fits with non-detections and `SNLIM` other than 1.

@@ -67,6 +67,15 @@ filters and on the wavelength grid of the spectra, for a one-to-one comparison w
 
 These templates are kept in memory for the fit. The wavelength sampling can be coarsened with ``--delwave``
 (see :doc:`example`), which speeds up the fit.
+The templates are averaged over each step, so that the flux of emission lines is conserved.
+The position of a line is known only to within a step. If a strong line falls on the edge of a filter, in particular
+of a medium or narrow band, use a smaller step: with 20 Angstrom, the flux in such a band can be off by tens of percent.
+
+.. warning::
+    Before v2.3.2, the nearest template pixel was taken instead. With steps wider than the lines, lines of the
+    nebular templates were lost or became several times too strong: with the default of ``run_gsf.py``
+    (``--delwave 20``), H-alpha of BPASS templates was missing, and H-beta was 20 times too strong. Refit
+    objects that were fitted with ``ADD_NEBULAE 1`` and an earlier version, unless ``--delwave`` was about 1.
 
 
 Dust attenuation and IGM absorption

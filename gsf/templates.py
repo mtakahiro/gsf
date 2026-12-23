@@ -529,7 +529,7 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
     nthin : int, optional
         Thinning factor for wavelength grid (default: 1).
     delwave : float, optional
-        Wavelength resolution in Angstroms. If 0, uses native resolution (default: 0).
+        Wavelength step in Angstroms; the templates are averaged over each step. If 0, uses the native sampling (default: 0).
     lammax : float, optional
         Maximum observed wavelength in Angstroms (default: 300000). Applied only if f_dust is False.
     f_IGM : bool, optional
@@ -654,8 +654,7 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
                         wave = lm0
                         wavetmp = wave*(1.+zbest)
                         if delwave>0:
-                            fint = interpolate.interp1d(lm0_orig, spechdu['fspec_'+str(zz)+'_'+str(ss)+'_'+str(pp)][::nthin], kind='nearest', fill_value="extrapolate")
-                            spec_mul[ss,:] = fint(lm0)
+                            spec_mul[ss,:] = resample_mean(lm0_orig, spechdu['fspec_'+str(zz)+'_'+str(ss)+'_'+str(pp)][::nthin], lm0)
                         else:
                             spec_mul[ss,:] = spechdu['fspec_'+str(zz)+'_'+str(ss)+'_'+str(pp)][::nthin][con_wave] # Lsun/A
 
@@ -716,8 +715,7 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
 
                             for uu in range(len(MB.logUs)):
                                 if delwave>0:
-                                    fint = interpolate.interp1d(lm0_orig, spechdu['fspec_nebular_Z%d_logU%d'%(zz,uu)][::nthin], kind='nearest', fill_value="extrapolate")
-                                    spec_mul_neb[zz,uu,:] = fint(lm0)
+                                    spec_mul_neb[zz,uu,:] = resample_mean(lm0_orig, spechdu['fspec_nebular_Z%d_logU%d'%(zz,uu)][::nthin], lm0)
                                 else:
                                     spec_mul_neb[zz,uu,:] = spechdu['fspec_nebular_Z%d_logU%d'%(zz,uu)][::nthin][con_wave]
 
@@ -757,8 +755,7 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
                                 # Realistic AGN comp from FSPS;
                                 for uu in range(len(MB.AGNTAUs)):
                                     if delwave>0:
-                                        fint = interpolate.interp1d(lm0_orig, spechdu['flux_agn_Z%d_AGNTAU%d'%(zz,uu)][::nthin], kind='nearest', fill_value="extrapolate")
-                                        spec_mul_agn[zz,uu,:] = fint(lm0)
+                                        spec_mul_agn[zz,uu,:] = resample_mean(lm0_orig, spechdu['flux_agn_Z%d_AGNTAU%d'%(zz,uu)][::nthin], lm0)
                                     else:
                                         spec_mul_agn[zz,uu,:] = spechdu['flux_agn_Z%d_AGNTAU%d'%(zz,uu)][::nthin][con_wave]
                                     
@@ -789,8 +786,7 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
                                 for uu in range(len(MB.AGNTAUs)):
                                     flux_agn_stp = lm0_orig ** (MB.AGNTAUs[uu]) / 1e4 #
                                     if delwave>0:
-                                        fint = interpolate.interp1d(lm0_orig, flux_agn_stp, kind='nearest', fill_value="extrapolate")
-                                        spec_mul_agn[zz,uu,:] = fint(lm0)
+                                        spec_mul_agn[zz,uu,:] = resample_mean(lm0_orig, flux_agn_stp, lm0)
                                     else:
                                         # lm0_orig is already thinned; select the same pixels as lm0.
                                         spec_mul_agn[zz,uu,:] = flux_agn_stp[con_wave]
@@ -872,8 +868,7 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
                         wavetmp = wave*(1.+MB.zgal)
 
                     if delwave>0:
-                        fint = interpolate.interp1d(lm0_orig, spechdu['fspec_'+str(zz)+'_'+str(tt)+'_'+str(ss)][::nthin], kind='nearest', fill_value="extrapolate")
-                        spec_mul[ss] = fint(lm0)
+                        spec_mul[ss] = resample_mean(lm0_orig, spechdu['fspec_'+str(zz)+'_'+str(tt)+'_'+str(ss)][::nthin], lm0)
                     else:
                         spec_mul[ss] = spechdu['fspec_'+str(zz)+'_'+str(tt)+'_'+str(ss)][::nthin][con_wave]
 
@@ -925,8 +920,7 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
 
                         for uu in range(len(MB.logUs)):
                             if delwave>0:
-                                fint = interpolate.interp1d(lm0_orig, spechdu['fspec_nebular_Z%d_logU%d'%(zz,uu)][::nthin], kind='nearest', fill_value="extrapolate")
-                                spec_mul_neb[zz,uu,:] = fint(lm0)
+                                spec_mul_neb[zz,uu,:] = resample_mean(lm0_orig, spechdu['fspec_nebular_Z%d_logU%d'%(zz,uu)][::nthin], lm0)
                             else:
                                 spec_mul_neb[zz,uu,:] = spechdu['fspec_nebular_Z%d_logU%d'%(zz,uu)][::nthin][con_wave]
                             
@@ -958,8 +952,7 @@ def make_templates(MB, ebblim=1e10, lamliml=0., lamlimu=50000., ncolbb=10000,
 
                         for uu in range(len(MB.AGNTAUs)):
                             if delwave>0:
-                                fint = interpolate.interp1d(lm0_orig, spechdu['flux_agn_Z%d_AGNTAU%d'%(zz,uu)][::nthin], kind='nearest', fill_value="extrapolate")
-                                spec_mul_agn[zz,uu,:] = fint(lm0)
+                                spec_mul_agn[zz,uu,:] = resample_mean(lm0_orig, spechdu['flux_agn_Z%d_AGNTAU%d'%(zz,uu)][::nthin], lm0)
                             else:
                                 spec_mul_agn[zz,uu,:] = spechdu['flux_agn_Z%d_AGNTAU%d'%(zz,uu)][::nthin][con_wave]
                             

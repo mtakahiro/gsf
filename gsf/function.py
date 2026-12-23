@@ -53,6 +53,45 @@ def interp_nearest(x, y, x_new, assume_sorted=False):
     return y[idx]
 
 
+def resample_mean(x, y, x_new):
+    '''
+    Resamples a spectrum by averaging it over each new pixel, so that the flux of narrow lines is conserved.
+
+    Taking the nearest input pixel instead either misses a line that is narrower than the new pixels, or
+    gives it the full width of a new pixel.
+
+    Parameters
+    ----------
+    x, y : float array
+        Wavelength (increasing) and flux density per unit wavelength.
+    x_new : float array
+        Centres of the new pixels (increasing). The pixel edges are halfway between the centres.
+
+    Returns
+    -------
+    float array
+        Mean of `y`, interpolated linearly, over the part of each new pixel that `x` covers. New pixels
+        outside `x` get the flux density of the nearest end.
+    '''
+    x, y, x_new = (np.asarray(a, dtype=float) for a in (x, y, x_new))
+    if len(x_new) < 2:
+        return np.interp(x_new, x, y)
+    mid = (x_new[1:] + x_new[:-1]) / 2.
+    edges = np.concatenate([[1.5*x_new[0] - 0.5*x_new[1]], mid, [1.5*x_new[-1] - 0.5*x_new[-2]]])
+    edges = np.clip(edges, x[0], x[-1])
+    # Integral of y from x[0] to each edge.
+    dx = np.diff(x)
+    cum = np.concatenate([[0.], np.cumsum((y[1:] + y[:-1]) / 2. * dx)])
+    ii = np.clip(np.searchsorted(x, edges, side='right') - 1, 0, len(x) - 2)
+    dd = edges - x[ii]
+    integral = cum[ii] + y[ii] * dd + (y[ii+1] - y[ii]) / dx[ii] * dd**2 / 2.
+    width = np.diff(edges)
+    covered = width > 0
+    out = np.interp(x_new, x, y)
+    out[covered] = np.diff(integral)[covered] / width[covered]
+    return out
+
+
 def nanpercentile_fast(a, q, axis=None, **kwargs):
     '''
     ``np.nanpercentile``, but uses the (much faster) ``np.percentile`` when the input has no NaN.
