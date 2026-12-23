@@ -1,0 +1,62 @@
+name: Wheels
+
+# Builds the wheels (one per platform and Python version, with the C++ module) and the source distribution.
+# Runs on pull requests that change the build, as a check; and as part of the release (workflow.yml), which
+# publishes the files made here. It never publishes anything itself.
+on:
+  workflow_call:
+  pull_request:
+    paths:
+      - "src/**"
+      - "setup.py"
+      - "pyproject.toml"
+      - ".github/workflows/wheels.yml"
+      - ".github/workflows/workflow.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  wheels:
+    name: Wheels on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # setuptools_scm needs the tags for the version number
+      - name: Build wheels
+        uses: pypa/cibuildwheel@v3.2.1
+        env:
+          CIBW_BUILD: "cp313-* cp314-*"
+          CIBW_SKIP: "*-musllinux_*"
+          CIBW_ARCHS: "auto64"
+      - name: Check the wheels
+        # The module is optional for setuptools, so a failed compilation does not fail the build; and PyPI refuses
+        # plain linux_* wheels.
+        run: |
+          ls -l wheelhouse
+          for f in wheelhouse/*.whl; do
+            python3 -m zipfile -l "$f" | grep -q "gsf/_native.*\.so" || { echo "::error::$f has no C++ module"; exit 1; }
+            case "$f" in *-linux_*) echo "::error::$f is not a manylinux wheel"; exit 1;; esac
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.os }}
+          path: wheelhouse/*.whl
+
+  sdist:
+    name: Source distribution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: pipx run build --sdist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-sdist
+          path: dist/*.tar.gz

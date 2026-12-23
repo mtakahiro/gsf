@@ -10,46 +10,12 @@ on:
   workflow_dispatch:
 
 jobs:
-  wheels:
-    # One wheel per platform and Python version, with the C++ module (PyPI refuses plain linux_x86_64 wheels).
-    name: Wheels on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0  # setuptools_scm needs the tags for the version number
-      - name: Build wheels
-        uses: pypa/cibuildwheel@v3.2.1
-        env:
-          CIBW_BUILD: "cp313-* cp314-*"
-          CIBW_SKIP: "*-musllinux_*"
-          CIBW_ARCHS: "auto64"
-          # The module is optional for setuptools: check that it was built and can be loaded.
-          CIBW_TEST_COMMAND: python -c "import importlib.util as u; assert u.find_spec('gsf._native')"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist-${{ matrix.os }}
-          path: wheelhouse/*.whl
-
-  sdist:
-    name: Source distribution
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - run: pipx run build --sdist
-      - uses: actions/upload-artifact@v4
-        with:
-          name: dist-sdist
-          path: dist/*.tar.gz
+  build:
+    uses: ./.github/workflows/wheels.yml
 
   pypi-publish:
     name: Publish release to PyPI
-    needs: [wheels, sdist]
+    needs: build
     runs-on: ubuntu-latest
     environment:
       name: pypi
