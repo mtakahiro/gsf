@@ -31,8 +31,14 @@ jobs:
           mkdir -p "$SPS_HOME"
           python -m pip install --upgrade pip
           pip install ".[test]"
-      - name: Run tests
-        run: python -m pytest -q gsf/tests
+      # From another folder, so that the installed package (with the C++ module) is tested, not the checkout.
+      - name: Run tests (C++ module)
+        working-directory: ${{ runner.temp }}
+        env:
+          GSF_REQUIRE_NATIVE: "1"
+        run: python -m pytest -q --pyargs gsf.tests
+      - name: Run tests (Python only)
+        run: GSF_NATIVE=0 python -m pytest -q gsf/tests
 
   wheel:
     # Checks that a regular (non-editable) install works on its own, with the data files
@@ -59,4 +65,4 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           python -c "import gsf.paths as p, os; c = p.get_config_dir(); print(c); assert 'site-packages' in c; assert os.path.exists(os.path.join(c, 'filter', '205.fil'))"
-          python -m pytest -q --pyargs gsf.tests
+          GSF_REQUIRE_NATIVE=1 python -m pytest -q --pyargs gsf.tests

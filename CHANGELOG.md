@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 ## Unreleased
 
 ### Speed
+- Optional C++ module (`gsf._native`, source in `src/native.cpp`) for the broadband fluxes at a new redshift and the
+  IGM transmission of Inoue et al. (2014). With a free redshift, a likelihood call takes 5-6x less time than with the
+  Python code (0.33-0.37 ms instead of 1.7-2.3 ms on a 16-band object with nebular emission), and the model is
+  integrated exactly at each redshift instead of being interpolated between redshift nodes. Fits at a fixed redshift
+  take the same time as before. Without a C++ compiler, gsf installs and runs with its Python code;
+  `GSF_NATIVE=0` selects that code too.
 - Broadband fluxes with steep dust curves (e.g. SMC, or any filter in the rest-frame UV) use the fast series in Av
   too: a filter over which the dust curve changes too much for one series is split into sub-bands, instead of being
   integrated pixel by pixel at every likelihood call. The matrices of a new redshift are also made faster.
@@ -12,6 +18,7 @@ All notable changes to this project will be documented in this file.
   likelihood call takes 1.8x less time at fixed redshift, and 1.4-1.5x less while sampling the redshift.
 
 ### Packaging
+- Wheels are now made per platform (Linux and macOS, Python 3.13 and 3.14), with the C++ module.
 - On PyPI as `gsf-sed` (`pip install gsf-sed`); the import name stays `gsf`. The name `gsf` on PyPI belongs to an
   unrelated project. Publishing to PyPI runs again when a GitHub release is published.
 

@@ -37,6 +37,21 @@ Optional extras: ``nested`` for nested sampling (dynesty; ``pip install "gsf-sed
 build this documentation (``pip install -e ".[docs]"``).
 
 
+C++ module
+----------
+The slowest steps of a fit with a free redshift (broadband fluxes at a new redshift, and the IGM transmission) are
+also written in C++. The wheels on PyPI for Linux and macOS include this module. When installing from the source, it
+is built if there is a C++ compiler; if not, the installation still succeeds and gsf uses its Python code, which gives
+the same results but is slower. To check:
+
+.. code-block:: bash
+
+    python -c "import gsf.native; print(gsf.native.available())"
+
+Set the environment variable ``GSF_NATIVE=0`` to use the Python code only. After changing ``src/native.cpp`` in an
+editable install, run ``pip install -e .`` again.
+
+
 FSPS data files
 ---------------
 python-fsps needs the `FSPS <https://github.com/cconroy20/fsps>`__ data files, located by the environment

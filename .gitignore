@@ -43,3 +43,6 @@ gsf/version.py
 gsf.egg-info/
 # Build metadata of any distribution name (gsf.egg-info, gsf_sed.egg-info, ...)
 *.egg-info/
+*.so
+*.pyd
+build/
