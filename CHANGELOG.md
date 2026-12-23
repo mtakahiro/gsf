@@ -8,6 +8,8 @@ All notable changes to this project will be documented in this file.
   had wrong fluxes: the nearest template pixel was taken, which skipped narrow lines or stretched them to the full
   step. The templates are now averaged over each step (`gsf.function.resample_mean`). Refit objects that were fitted
   with `ADD_NEBULAE 1`, unless `--delwave` was about 1.
+- New command `gsf-compare`: fits one object with nested sampling (twice), ZEUS, and EMCEE, and reports whether they
+  agree, with a table, a figure, and the bands that the model does not fit. Also `gsf.compare.run_comparison`.
 
 ## v2.3.1 - 2026-12-24
 

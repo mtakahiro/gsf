@@ -23,7 +23,8 @@ Speed
   of the chain, which is the part that is kept. Increase ``NMC`` otherwise.
 - **Several solutions.** Young and old star-formation histories can fit the same photometry about equally well.
   If gsf warns that the walkers disagree, use ``MC_SAMP NEST``, in particular for final masses, ages, and
-  star-formation rates. ``tools/check_fits.py`` in the repository repeats a fit from several starting points
+  star-formation rates. To check one object with several samplers, use ``gsf-compare`` (see :doc:`compare`).
+  ``tools/check_fits.py`` in the repository repeats a fit from several starting points
   (``python tools/check_fits.py <config> --jobs 4``), and can compare two versions of gsf.
 
 
