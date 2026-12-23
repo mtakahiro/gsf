@@ -29,6 +29,14 @@ gsf.class\_plot module
    :show-inheritance:
    :undoc-members:
 
+gsf.compare module
+------------------
+
+.. automodule:: gsf.compare
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 gsf.fitting module
 ------------------
 

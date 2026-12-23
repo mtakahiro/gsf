@@ -40,6 +40,9 @@ nested = ['dynesty']
 test = ['pytest']
 docs = ['sphinx', 'sphinx_automodapi']
 
+[project.scripts]
+gsf-compare = "gsf.compare:main"
+
 [tool.setuptools.dynamic]
 readme = {file = ["README.rst"]}
 

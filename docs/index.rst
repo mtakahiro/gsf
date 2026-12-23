@@ -26,6 +26,7 @@ Source code: `github.com/mtakahiro/gsf <https://github.com/mtakahiro/gsf>`__.
    prior.rst
    redshift_fitting.rst
    output.rst
+   compare.rst
    tips.rst
 
 .. toctree::

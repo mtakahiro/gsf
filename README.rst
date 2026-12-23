@@ -100,6 +100,12 @@ The last argument says where to start:
 Each step continues to the next, so ``0`` runs everything. Templates from step 0 can be reused for other
 objects: run them from ``1``, with ``--id <ID>`` to pick each object from the catalog.
 
+To check whether the result depends on the sampler, fit the object with nested sampling, zeus, and emcee, and compare:
+
+.. code-block:: bash
+
+    gsf-compare my_galaxy.input --jobs 4
+
 More examples and notebooks are in `gsf_examples <https://github.com/mtakahiro/gsf_examples>`__.
 
 

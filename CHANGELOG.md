@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## v2.4.0 - 2026-12-24
+
+- New command `gsf-compare`: fits one object with nested sampling (twice), ZEUS, and EMCEE, and reports whether they
+  agree, with a table, a figure, and the bands that the model does not fit. Also `gsf.compare.run_comparison`. Fits
+  give the same results as in v2.3.2.
+
 ## v2.3.2 - 2026-12-24
 
 Fixes emission lines in resampled templates. **Changed results:** mostly fits with `ADD_NEBULAE 1` and `--delwave` of a
