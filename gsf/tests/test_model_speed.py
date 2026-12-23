@@ -80,6 +80,23 @@ def test_fixed_redshift_moments_equal_direct_integration():
         assert np.max(np.abs(fast[ok] - direct[ok]) / np.abs(direct[ok])) < 1e-12
 
 
+def test_steep_dust_curve_is_split_into_sub_bands():
+    # SMC law in the rest-frame UV: the dust curve changes too much over a filter for one series.
+    MB, fnc = _make(zgal=5.5)
+    MB.dust_model = fnc.dust_model = 3
+    cols = np.arange(3)
+    amps = np.array([1., 0.3, 0.05])
+    for Av in (0., 0.4, 1.5, 4., 9.):
+        direct = _direct(fnc, cols, amps, 5.5, Av)
+        fast = _moments(fnc, cols, amps, 5.5, Av, fnc.ZFIX_MIN_REPEATS + 1)
+        ok = direct != 0
+        assert ok.any()
+        assert np.array_equal(fast != 0, ok)
+        assert np.max(np.abs(fast[ok] - direct[ok]) / np.abs(direct[ok])) < 1e-12
+    mom = next(iter(fnc._moment_cache.values()))
+    assert len(mom['fid']) > len(np.unique(mom['fid'])) # some filters are split
+
+
 def test_few_calls_at_a_redshift_use_direct_integration():
     MB, fnc = _make()
     cols = np.arange(3)

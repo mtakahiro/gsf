@@ -242,12 +242,12 @@ class _ModelProjection():
         with np.errstate(divide='ignore', invalid='ignore'):
             t = np.where(x1 > x0, (lam_q - x0) / (x1 - x0), 0.)
         t = np.clip(t, 0., 1.)
-        rows = np.concatenate([fid, fid])
-        cols = np.concatenate([j, np.minimum(j + 1, n - 1)])
-        vals = np.concatenate([wn * (1. - t), wn * t])
-        sel = vals != 0
-        B = sp.csr_matrix((vals[sel], (rows[sel], cols[sel])), shape=(nfilt, n))
-        B.sum_duplicates()
+        # Many grid points fall in the same pixel: add them up on the (small) dense matrix, which needs no
+        # sorting, and keep the non-zero elements.
+        k = fid * n
+        dense = np.bincount(k + j, weights=wn * (1. - t), minlength=nfilt * n)
+        dense += np.bincount(k + np.minimum(j + 1, n - 1), weights=wn * t, minlength=nfilt * n)
+        B = sp.csr_matrix(dense.reshape(nfilt, n))
         if len(cache) > 8:
             cache.clear()
         cache[gkey] = (zf, B)
@@ -387,9 +387,9 @@ class _ModelProjection():
 
         return nr, yy_out * self._distance_factor(zmc), xx
 
-    # Relative accuracy of the truncated series in _bb_moments, and the largest Av * (spread of the
-    # dust curve over a filter) for which a filter uses the series (beyond it, the terms of the series
-    # would cancel each other and lose precision; such filters are integrated directly).
+    # Relative accuracy of the truncated series in _bb_moments, and the largest Av * (half-range of the
+    # dust curve) covered by one series (beyond it, the terms of the series would cancel each other and
+    # lose precision). A filter over which the dust curve changes more is split into sub-bands.
     _MOMENT_TOL = 1e-14
     _MOMENT_XMAX = 3.0
     # Spacing of the redshift nodes when zmc varies between calls (see _bb_moments_flux); None turns
@@ -415,9 +415,11 @@ class _ModelProjection():
 
         with B the band operator (_band_operator) and cbar_k the middle of c over filter k. The series
         is exact; it is cut where the remainder is below _MOMENT_TOL for |Av| <= av_max. The matrices
-        are small (orders x filters x templates), so a call costs a few small products, independent of
-        the resolution of the templates. Filters over which the dust curve changes too much for the
-        series (av_max * half-range > _MOMENT_XMAX) are flagged as `hard` and integrated directly.
+        are small (orders x sub-bands x templates), so a call costs a few small products, independent of
+        the resolution of the templates. Where the dust curve changes too much over a filter for one
+        series (av_max * half-range > _MOMENT_XMAX; steep laws in the rest-frame UV), the pixels of the
+        filter are grouped by their value of c into sub-bands that each satisfy the limit, and the flux
+        of the filter is the sum over its sub-bands (`fid`: filter of each sub-band).
         Returns None if the dust law is not exponential in Av.
         '''
         import scipy.sparse as sp
@@ -430,15 +432,32 @@ class _ModelProjection():
         g = self._igm_transmission(lam_r, zmc, xhi=xhi) if f_apply_igm else np.ones(len(lam_r))
         nfilt = B.shape[0]
         rows = np.repeat(np.arange(nfilt), np.diff(B.indptr))
+        # Pixels that contribute (the IGM transmission is zero in the far UV, where c is steepest).
+        base = B.data * g[B.indices]
+        keep = base != 0
+        rows, ipix, base = rows[keep], B.indices[keep], base[keep]
+        cpix = c[ipix]
+        # Sub-bands: one per filter, or bins of c no wider than the series allows.
         cmin = np.full(nfilt, np.inf)
         cmax = np.full(nfilt, -np.inf)
-        np.minimum.at(cmin, rows, c[B.indices])
-        np.maximum.at(cmax, rows, c[B.indices])
+        np.minimum.at(cmin, rows, cpix)
+        np.maximum.at(cmax, rows, cpix)
+        width = 2. * self._MOMENT_XMAX / av_max
+        nbin = np.ones(nfilt, dtype=np.intp)
         has = np.isfinite(cmin)
-        cbar = np.where(has, 0.5 * (cmin + cmax), 0.)
-        half = np.where(has, 0.5 * (cmax - cmin), 0.)
-        easy = av_max * half <= self._MOMENT_XMAX
-        x = float(av_max * np.max(half[easy])) if np.any(easy) else 0.
+        nbin[has] = np.maximum(np.ceil((cmax[has] - cmin[has]) / width), 1).astype(np.intp)
+        bin0 = np.concatenate([[0], np.cumsum(nbin)])
+        cmin = np.where(has, cmin, 0.)
+        ibin = np.minimum(((cpix - cmin[rows]) / width).astype(np.intp), nbin[rows] - 1)
+        used, seg = np.unique(bin0[rows] + ibin, return_inverse=True)
+        nseg = len(used)
+        fid = np.searchsorted(bin0, used, side='right') - 1
+        smin = np.full(nseg, np.inf)
+        smax = np.full(nseg, -np.inf)
+        np.minimum.at(smin, seg, cpix)
+        np.maximum.at(smax, seg, cpix)
+        cbar = 0.5 * (smin + smax)
+        x = float(av_max * np.max(0.5 * (smax - smin))) if nseg else 0.
         # Smallest order with x^(N+1)/(N+1)! e^x below the tolerance.
         nmax, term = 0, 1.
         while True:
@@ -447,24 +466,20 @@ class _ModelProjection():
                 break
             nmax += 1
         c0, c1 = block
-        T = _lib_columns(self, sub)[c0:c1] # (templates, wavelengths)
-        keep = easy[rows]
-        r_, i_ = rows[keep], B.indices[keep]
-        delta = c[i_] - cbar[r_]
-        base = B.data[keep] * g[i_]
-        # All orders in one product: rows (order, filter).
-        nord = nmax + 1
-        pw = np.cumprod(np.vstack([np.ones(len(delta))] + [delta] * nmax), axis=0) if nmax else np.ones((1, len(delta)))
-        big = sp.csr_matrix(((base * pw).ravel(), (np.repeat(np.arange(nord) * nfilt, len(r_)) + np.tile(r_, nord), np.tile(i_, nord))),
-                            shape=(nord * nfilt, len(lam_r)))
-        M = np.asarray(big @ T.T).reshape(nord, nfilt, c1 - c0)
+        # (wavelengths, templates), contiguous: the sparse products below read it row by row.
+        Tt = np.ascontiguousarray(_lib_columns(self, sub)[c0:c1].T)
+        # The operator of each order has the same pattern; only the values change.
+        order = np.argsort(seg, kind='stable')
+        ipix, val = ipix[order], base[order]
+        delta = cpix[order] - cbar[seg[order]]
+        indptr = np.concatenate([[0], np.cumsum(np.bincount(seg, minlength=nseg))])
+        M = np.empty((nmax + 1, nseg, c1 - c0), dtype=float)
+        for n in range(nmax + 1):
+            if n > 0:
+                val = val * delta
+            M[n] = sp.csr_matrix((val, ipix, indptr), shape=(nseg, len(lam_r))) @ Tt
         fact = np.cumprod(np.concatenate([[1.], np.arange(1, nmax + 1, dtype=float)]))
-        mom = {'M': M, 'cbar': cbar, 'fact': fact, 'av_max': av_max, 'hard': np.where(~easy)[0], 'c0': c0, 'hop': None}
-        if len(mom['hard']):
-            Bh = B[mom['hard']]
-            supp = np.unique(Bh.indices)
-            mom['hop'] = {'B': Bh[:, supp], 'g': g[supp], 'c': c[supp], 'T': np.ascontiguousarray(T[:, supp])}
-        return mom
+        return {'M': M, 'cbar': cbar, 'fact': fact, 'av_max': av_max, 'c0': c0, 'fid': fid, 'nfilt': nfilt}
 
     def _bb_lam(self, name):
         '''Rest-frame wavelengths of the broadband part of library `name` (see _bb_lib); cached.'''
@@ -479,19 +494,16 @@ class _ModelProjection():
         return lam_r
 
     def _moment_eval(self, mom, cols, amps, Av):
-        '''Broadband fluxes at the redshift of one set of moments: the series for most filters, and
-        the exact sum over their own wavelengths for the hard filters.'''
+        '''Broadband fluxes at the redshift of one set of moments (see _bb_moments).'''
         M = mom['M']
+        nord, nseg, nt = M.shape
         cc = cols - mom['c0']
         k0 = int(cc[0])
         if len(cc) == 1 or (cc[-1] - k0 == len(cc) - 1 and np.all(np.diff(cc) == 1)):
             cc = slice(k0, k0 + len(cols)) # a view instead of a copy
-        coef = Av ** np.arange(M.shape[0]) / mom['fact']
-        out = np.exp(Av * mom['cbar']) * (coef @ (M[:, :, cc] @ amps))
-        h = mom['hop']
-        if h is not None:
-            out[mom['hard']] = h['B'] @ ((amps @ h['T'][cc]) * h['g'] * np.exp(Av * h['c']))
-        return out
+        coef = Av ** np.arange(nord) / mom['fact']
+        fseg = np.exp(Av * mom['cbar']) * (coef @ (M.reshape(nord * nseg, nt)[:, cc] @ amps).reshape(nord, nseg))
+        return np.bincount(mom['fid'], weights=fseg, minlength=mom['nfilt'])
 
     def _bb_moments_flux(self, component, zmc, Av, xhi, f_apply_igm, f_apply_dust):
         '''Broadband fluxes of a model from cached moments (see _bb_moments), or None to integrate directly.

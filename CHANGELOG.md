@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## Unreleased
 
+### Speed
+- Broadband fluxes with steep dust curves (e.g. SMC, or any filter in the rest-frame UV) use the fast series in Av
+  too: a filter over which the dust curve changes too much for one series is split into sub-bands, instead of being
+  integrated pixel by pixel at every likelihood call. The matrices of a new redshift are also made faster.
+  Results are unchanged (same chains for the same random seed). On a 16-band object with nebular emission, a
+  likelihood call takes 1.8x less time at fixed redshift, and 1.4-1.5x less while sampling the redshift.
+
 ### Packaging
 - On PyPI as `gsf-sed` (`pip install gsf-sed`); the import name stays `gsf`. The name `gsf` on PyPI belongs to an
   unrelated project. Publishing to PyPI runs again when a GitHub release is published.
