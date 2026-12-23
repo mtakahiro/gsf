@@ -3,6 +3,7 @@ requires = [
     "setuptools>=42",
     "setuptools_scm[toml]>=6.2",
     "wheel",
+    "pybind11>=2.13",
 ]
 build-backend="setuptools.build_meta"
 

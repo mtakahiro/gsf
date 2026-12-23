@@ -10,8 +10,12 @@ on:
   workflow_dispatch:
 
 jobs:
+  build:
+    uses: ./.github/workflows/wheels.yml
+
   pypi-publish:
     name: Publish release to PyPI
+    needs: build
     runs-on: ubuntu-latest
     environment:
       name: pypi
@@ -20,29 +24,23 @@ jobs:
       id-token: write # IMPORTANT: this permission is mandatory for trusted publishing
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          fetch-depth: 0  # setuptools_scm needs the tags for the version number
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.13"
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install build
-      - name: Build package
-        run: python -m build
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
       - name: Check the version
         # PyPI refuses local versions ("+g<hash>.d<date>"), which setuptools_scm gives when the checkout is not exactly
         # a tag or has changed files; for a release, the version must also be the tag's.
         run: |
           ls dist
-          v=$(ls dist/*.whl | sed -E 's#dist/gsf_sed-([^-]+)-.*#\1#')
-          echo "version: $v"
-          case "$v" in *+*) echo "::error::Local version $v: the checkout is not a clean tag (changed or tracked generated files?)"; git status --short; exit 1;; esac
-          if [ "${{ github.event_name }}" = "release" ] && [ "v$v" != "${{ github.event.release.tag_name }}" ]; then
-            echo "::error::Version $v does not match the release tag ${{ github.event.release.tag_name }}"; exit 1
-          fi
+          for f in dist/*; do
+            v=$(basename "$f" .tar.gz | sed -E 's#gsf_sed-([^-]+).*#\1#')
+            echo "$f: $v"
+            case "$v" in *+*) echo "::error::Local version $v: the checkout is not a clean tag (changed or tracked generated files?)"; exit 1;; esac
+            if [ "${{ github.event_name }}" = "release" ] && [ "v$v" != "${{ github.event.release.tag_name }}" ]; then
+              echo "::error::Version $v does not match the release tag ${{ github.event.release.tag_name }}"; exit 1
+            fi
+          done
       - name: Publish package distributions to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1

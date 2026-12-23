@@ -106,7 +106,8 @@ def test_few_calls_at_a_redshift_use_direct_integration():
         assert fnc._bb_moments_flux(('lib', cols, amps), ZGAL + 0.01, 1., None, True, True) is None
 
 
-def test_redshift_nodes_while_sampling():
+def test_redshift_nodes_while_sampling(monkeypatch):
+    monkeypatch.setenv('GSF_NATIVE', '0') # the C++ module does not use the nodes
     MB, fnc = _make()
     fnc.ztab_active = True
     fnc.ZTAB_MIN_VISITS = 1

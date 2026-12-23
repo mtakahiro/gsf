@@ -136,6 +136,10 @@ def run_gsf_all(parfile, fplt, cornerplot=True, f_plot_chain=True, f_Alog=True, 
     MB.plot_style = plot_style
     MB.logger.info('gsf %s | %s | target %s | starting at step %d'%(__version__, parfile, MB.ID, fplt))
 
+    from . import native
+    if not native.available():
+        MB.logger.info('The C++ module of gsf was not built; fits with a free redshift are slower.')
+
     # Register some params;
     MB.tau_lim = tau_lim
     MB.nthin = nthin

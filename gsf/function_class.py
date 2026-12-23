@@ -25,6 +25,7 @@ def _get_zmc(par, zdefault):
 
 
 from .paths import filter_file
+from . import native
 
 IGM_MODELS = ('INOUE', 'DIJKSTRA')
 
@@ -94,7 +95,10 @@ class _ModelProjection():
             trans, x_HI = hit[1], hit[2]
         else:
             ones = np.ones(len(lam_r), dtype=float)
-            if self.use_inoue:
+            nat = self._native_grid(lam_r, create=False) if self.use_inoue else None
+            if nat is not None:
+                trans, x_HI = nat.transmission(float(zmc)), None
+            elif self.use_inoue:
                 # Inoue+14: the optical depth is zero redward of its longest Lyman line, where the
                 # transmission is exactly 1; evaluate only blueward of it.
                 lam_max = getattr(self.cls_inoue, '_lam_max', None)
@@ -211,6 +215,29 @@ class _ModelProjection():
         self._fg_cache = fg
         return fg
 
+    def _native_grid(self, lam_r, create=True):
+        '''C++ version of `_band_fluxes` and of the Inoue IGM for the grid `lam_r` (see gsf/native.py).
+
+        Returns None to use the Python code: module not built or turned off, or grid not suitable. Made once
+        per grid; with `create` False, only a grid already in use is returned.
+        '''
+        if not native.enabled():
+            return None
+        cache = self.__dict__.setdefault('_native_cache', {})
+        key = _grid_key(lam_r)
+        fg = self._filter_grid() if create else getattr(self, '_fg_cache', None)
+        hit = cache.get(key)
+        if hit is not None and hit[0] is fg and np.array_equal(hit[1], lam_r):
+            return hit[2]
+        if not create:
+            return None
+        lam = np.array(lam_r, dtype=float)
+        grid = native.band_grid(lam, fg, igm=self.cls_inoue if self.use_inoue else None)
+        if len(cache) > 8:
+            cache.clear()
+        cache[key] = (fg, lam, grid)
+        return grid
+
     def _band_operator(self, lam_r, zmc):
         '''Sparse matrix B (filters x len(lam_r)) with B @ fnu = `_band_fluxes(lam_r, fnu, zmc)`.
 
@@ -263,8 +290,13 @@ class _ModelProjection():
         a cached sparse operator is used (`_band_operator`). For a new redshift, the interpolation is
         done directly, with the per-filter sums of the weights precomputed when every grid point is
         covered by the spectrum.
+
+        With the C++ module, `_native_grid` does the same (at any redshift) for the grids it was made for.
         '''
         zf = float(zmc)
+        nat = self._native_grid(lam_r, create=False)
+        if nat is not None:
+            return nat.bands(fnu, zf)
         hit = self.__dict__.get('_band_op_cache', {}).get(_grid_key(lam_r))
         if hit is not None and hit[0] == zf:
             return hit[1] @ fnu
@@ -377,6 +409,7 @@ class _ModelProjection():
                     full = full()
                 xx_full, yy_full = full
                 lam_r = xx_full / (1. + zgal)
+                self._native_grid(lam_r)
                 yf = self._attenuate(lam_r, yy_full, zmc, Av, xhi, f_apply_igm, f_apply_dust)
                 fbb = self._band_fluxes(lam_r, yf, zmc)
             jj = (nr[con_bb] - NRbb_lim).astype(int)
@@ -513,7 +546,8 @@ class _ModelProjection():
         fitting code around emcee/zeus), the fluxes are interpolated (cubic) between moments made at
         redshift nodes ZTAB_DZ apart, each made once the sampler has asked for it ZTAB_MIN_VISITS times;
         the relative difference from the direct integration is ~1e-5 or less. Otherwise (minimizers,
-        nested sampling), the model is integrated directly.
+        nested sampling), the model is integrated directly. With the C++ module, direct integration is
+        faster than the nodes, and is used for every changing redshift.
         '''
         name, cols, amps = component
         if cols is None or len(cols) == 0:
@@ -574,7 +608,7 @@ class _ModelProjection():
             return self._moment_eval(mom, cols, amps, Av)
         else:
             dz = self.ZTAB_DZ
-            if not dz or not getattr(self, 'ztab_active', False) or getattr(MB, 'fzmc', 0) != 1 or nchange < 3:
+            if native.enabled() or not dz or not getattr(self, 'ztab_active', False) or getattr(MB, 'fzmc', 0) != 1 or nchange < 3:
                 return None
             i = int(np.floor(zf / dz))
             nodes = [round((i + j) * dz, 10) for j in (-1, 0, 1, 2)]
